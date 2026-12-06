@@ -1,5 +1,6 @@
 import { setVerifiedOrigin } from "../cdp/guard";
-import { addTabToSproutGroup } from "../lib/group";
+import { errorMessage } from "../lib/errors";
+import { addTabToAgentGroup, DEFAULT_CONTEXT, type ToolContext } from "../lib/group";
 import { loadUrl } from "../lib/navigation";
 import { assertUrlAllowed } from "../lib/settings";
 import { optionalString } from "./args";
@@ -9,7 +10,10 @@ import { optionalString } from "./args";
  * and the URL is loaded afterwards under the guard, so a redirect or a private
  * address is caught before the request goes out (SEC-067), not after.
  */
-export async function tabsCreate(args: unknown): Promise<{ tabId: number; url: string; groupId: number }> {
+export async function tabsCreate(
+  args: unknown,
+  ctx: ToolContext = DEFAULT_CONTEXT,
+): Promise<{ tabId: number; url: string; groupId: number }> {
   const requested = optionalString(args, "url") ?? "about:blank";
   const url = (await assertUrlAllowed(requested)).href;
 
@@ -21,7 +25,7 @@ export async function tabsCreate(args: unknown): Promise<{ tabId: number; url: s
 
   let groupId: number;
   try {
-    groupId = await addTabToSproutGroup(tabId);
+    groupId = await addTabToAgentGroup(tabId, ctx.agentKey);
   } catch (error) {
     // Do not leave an ungrouped tab behind: the agent can never touch it again.
     await chrome.tabs.remove(tabId).catch(() => {});
@@ -34,11 +38,10 @@ export async function tabsCreate(args: unknown): Promise<{ tabId: number; url: s
   }
 
   try {
-    const loaded = await loadUrl(tabId, url);
+    const loaded = await loadUrl(tabId, url, ctx.agentKey);
     return { tabId, url: loaded.url, groupId };
   } catch (error) {
     // The tab stays (it is in the group and harmless); say which one it is.
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Opened tab ${tabId} in the Sprout group, but loading ${url} failed: ${reason}`);
+    throw new Error(`Opened tab ${tabId} in the Sprout group, but loading ${url} failed: ${errorMessage(error)}`);
   }
 }

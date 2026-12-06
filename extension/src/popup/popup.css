@@ -42,27 +42,24 @@ h1 {
   background: var(--border);
 }
 
-label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--muted);
-}
-
-input[type="password"] {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
-
-input[type="password"]:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--green-dark);
   outline-offset: 1px;
+}
+
+.agents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agents li {
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
 }
 
 .actions {
@@ -104,7 +101,7 @@ button:disabled {
   color: var(--danger);
 }
 
-/* Sites list (phase 2 grants) and halt banner (phase 3). */
+/* Sites list (phase 3 grants) and halt banner (phase 4). */
 h2 {
   margin: 16px 0 6px;
   font-size: 13px;

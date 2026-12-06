@@ -1,46 +1,19 @@
+// Phase 2, steps 2.6, 2.7, 2.9: the worker talks to the native host only.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeChrome } from "../helpers/fake-chrome";
 import { freshChrome } from "../helpers/setup";
 
-/** Records every socket the worker opens. Nothing connects anywhere. */
-class FakeWebSocket {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSING = 2;
-  static readonly CLOSED = 3;
-  static instances: FakeWebSocket[] = [];
-
-  readyState = FakeWebSocket.CONNECTING;
-  onopen: (() => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-
-  constructor(
-    readonly url: string,
-    readonly protocols: string[] = [],
-  ) {
-    FakeWebSocket.instances.push(this);
-  }
-
-  send(): void {}
-
-  close(): void {
-    if (this.readyState === FakeWebSocket.CLOSED) return;
-    this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.({ code: 1000 });
-  }
-}
-
 let fake: FakeChrome;
 
-beforeEach(() => {
+beforeEach(async () => {
   fake = freshChrome();
-  FakeWebSocket.instances = [];
-  vi.stubGlobal("WebSocket", FakeWebSocket);
+  await import("../../src/background");
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+const port = () => fake.chrome.nativePorts[0];
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function popupMessage(message: unknown): Promise<unknown> {
   const [listener] = fake.chrome.runtime.onMessage.listeners;
@@ -49,57 +22,100 @@ function popupMessage(message: unknown): Promise<unknown> {
   });
 }
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+function join(clientId: number, client = "opencode") {
+  port().emitMessage({ type: "client-joined", clientId, client, clientVersion: "1", serverVersion: "0.1.0" });
+}
 
-describe("worker connection", () => {
-  it("connects with the saved token", async () => {
-    await fake.chrome.storage.local.set({ token: "abc" });
-
-    await import("../../src/background");
-    await tick();
-
-    expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(FakeWebSocket.instances[0].protocols).toEqual(["sprout.v1", "sprout.token.abc"]);
+describe("worker transport", () => {
+  it("connects to the native host on start, with no WebSocket and no token", () => {
+    expect(fake.chrome.runtime.connectNative).toHaveBeenCalledWith("com.sprout.host");
+    expect(fake.chrome.nativePorts).toHaveLength(1);
   });
 
-  it("SEC-006: never puts the token in the URL", async () => {
-    await fake.chrome.storage.local.set({ token: "abc" });
-
-    await import("../../src/background");
+  it("runs a tool for a joined agent and replies to that client", async () => {
+    join(4);
+    port().emitMessage({ type: "tool", requestId: 9, clientId: 4, tool: "ping", args: {} });
     await tick();
-
-    expect(FakeWebSocket.instances[0].url).toBe("ws://127.0.0.1:17373/");
+    expect(port().posted).toEqual([{ type: "reply", requestId: 9, clientId: 4, data: "pong" }]);
   });
 
-  it("refuses a pasted token that could not be a real one, instead of throwing", async () => {
-    await fake.chrome.storage.local.set({ token: "not a token, has spaces" });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    await import("../../src/background");
+  it("an unknown tool gets an error reply", async () => {
+    join(1);
+    port().emitMessage({ type: "tool", requestId: 1, clientId: 1, tool: "nope", args: {} });
     await tick();
-
-    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(port().posted[0]).toMatchObject({ requestId: 1, error: "Unknown tool: nope" });
   });
 
-  // BB-033: saving a token while the worker's first connect was still in
-  // flight returned early, and the in-flight connect used the old token.
-  it("BB-033: a reconnect during an in-flight connect uses the new token", async () => {
-    // Hold the first connect's storage read open: it already read the old token
-    // but has not opened its socket yet.
-    let releaseFirstRead: () => void = () => {};
-    fake.chrome.storage.local.get.mockImplementationOnce(
-      () => new Promise((resolve) => (releaseFirstRead = () => resolve({ token: "old-token" }))),
-    );
-    await import("../../src/background"); // the top-level connect() is now in flight
-
-    await fake.chrome.storage.local.set({ token: "new-token" });
-    const reply = popupMessage({ type: "sprout-reconnect" });
-    releaseFirstRead();
-    await reply;
+  it("a tool from a client that never joined is refused", async () => {
+    port().emitMessage({ type: "tool", requestId: 1, clientId: 99, tool: "ping", args: {} });
     await tick();
+    expect(port().posted[0]).toMatchObject({ requestId: 1, clientId: 99 });
+    expect((port().posted[0] as { error: string }).error).toMatch(/unknown agent/i);
+  });
 
-    const live = FakeWebSocket.instances.filter((ws) => ws.readyState !== FakeWebSocket.CLOSED);
-    expect(live).toHaveLength(1);
-    expect(live[0].protocols).toContain("sprout.token.new-token");
+  it("the popup gets the status and the live agents", async () => {
+    join(1);
+    join(2, "codex");
+    const reply = (await popupMessage({ type: "sprout-status" })) as { status: string; agents: Array<{ client: string }> };
+    expect(reply.status).toBe("connected");
+    expect(reply.agents.map((a) => a.client)).toEqual(["opencode", "codex"]);
+  });
+
+  it("ignores messages from content scripts", () => {
+    const [listener] = fake.chrome.runtime.onMessage.listeners;
+    const respond = vi.fn();
+    listener({ type: "sprout-status" }, { id: fake.chrome.runtime.id, tab: { id: 1 } }, respond);
+    expect(respond).not.toHaveBeenCalled();
+  });
+});
+
+/** A runtime.Port the way the worker's onConnect sees it. */
+function dashboardPort(sender: chrome.runtime.MessageSender = { id: "fakeextensionidfakeextensionidab", url: "chrome-extension://x/dashboard/dashboard.html" }) {
+  const posted: unknown[] = [];
+  const disconnectListeners: Array<() => void> = [];
+  const port = {
+    name: "dashboard",
+    sender,
+    posted,
+    postMessage: (m: unknown) => posted.push(m),
+    disconnect: vi.fn(),
+    onDisconnect: { addListener: (fn: () => void) => disconnectListeners.push(fn) },
+    onMessage: { addListener: () => {} },
+    close: () => disconnectListeners.forEach((fn) => fn()),
+  };
+  for (const listener of fake.chrome.runtime.onConnect.listeners) listener(port);
+  return port;
+}
+
+describe("dashboard push (2.9)", () => {
+  it("a dashboard port gets the state on connect and on every agent change", async () => {
+    const port = dashboardPort();
+    await tick();
+    expect(port.posted.at(-1)).toMatchObject({ type: "state", status: "connected", agents: [] });
+
+    join(1);
+    await tick();
+    expect(port.posted.at(-1)).toMatchObject({ agents: [{ client: "opencode", agentKey: "opencode#1" }] });
+
+    port.close();
+    join(2);
+    await tick();
+    expect((port.posted.at(-1) as { agents: unknown[] }).agents).toHaveLength(1);
+  });
+
+  it("carries the host error and the private-hosts setting", async () => {
+    await fake.chrome.storage.local.set({ allowPrivateHosts: true });
+    fake.chrome.nativePorts[0].hostExit("Specified native messaging host not found.");
+    const port = dashboardPort();
+    await tick();
+    expect(port.posted.at(-1)).toMatchObject({ status: "disconnected", hostError: expect.stringContaining("not found"), allowPrivateHosts: true });
+  });
+
+  it("refuses a port from a content script or another extension", () => {
+    const fromTab = dashboardPort({ id: "fakeextensionidfakeextensionidab", tab: { id: 3 } as chrome.tabs.Tab });
+    const foreign = dashboardPort({ id: "someoneelse" });
+    expect(fromTab.disconnect).toHaveBeenCalled();
+    expect(foreign.disconnect).toHaveBeenCalled();
+    expect(fromTab.posted).toEqual([]);
   });
 });

@@ -14,30 +14,21 @@
       <span id="status">disconnected</span>
     </p>
 
-    <label for="token">Pairing token</label>
-    <input
-      id="token"
-      type="password"
-      autocomplete="off"
-      spellcheck="false"
-      placeholder="Paste the contents of ~/.sprout/token"
-    />
+    <ul id="agents" class="agents"></ul>
+    <p id="no-agents" class="hint">No agents connected. Start an MCP client with Sprout configured.</p>
 
     <div class="actions">
-      <button id="save" type="button">Save</button>
-      <button id="stop" type="button" disabled title="Stop arrives in phase 3 (Alt+Shift+S)">Stop</button>
+      <button id="dashboard" type="button">Open dashboard</button>
+      <button id="stop" type="button" disabled title="Stop arrives in phase 4 (Alt+Shift+S)">Stop</button>
     </div>
 
-    <p id="saved" class="hint">No token saved yet.</p>
-    <p class="hint">A saved token is never shown again. Paste a new one to replace it.</p>
-
-    <!-- Phase 3 (step 3.5): shown only while halted. -->
+    <!-- Phase 3 (step 3.11): shown only while halted. -->
     <section id="halt" class="halt" hidden>
       <p id="halt-reason">Sprout is paused.</p>
       <button id="resume" type="button">Resume</button>
     </section>
 
-    <!-- Phase 2 (step 2.3): one row per granted origin, built with textContent. -->
+    <!-- Phase 3 (step 3.3): one row per granted origin, built with textContent. -->
     <section class="sites">
       <h2>Sites</h2>
       <ul id="grants" class="grants"></ul>

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sprout</title>
+    <link rel="icon" href="../icons/icon-32.png" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="masthead">
+        <img class="mark" src="../icons/icon-48.png" alt="" width="32" height="32" />
+        <h1>Sprout</h1>
+        <span id="version" class="version">0.1.0</span>
+      </header>
+
+      <!-- data-state: working | idle | paused | offline. dashboard.ts sets it and the copy. -->
+      <section id="band" class="band" data-state="offline" aria-live="polite" aria-labelledby="band-title">
+        <span class="band-dot" aria-hidden="true"></span>
+        <div class="band-text">
+          <h2 id="band-title" class="band-title">Not connected</h2>
+          <p id="band-detail" class="band-detail">Chrome has not started the Sprout host yet. Run any Sprout tool from your agent.</p>
+        </div>
+        <div class="band-actions">
+          <button id="stop" class="btn btn-stop" type="button">Stop all agents</button>
+          <button id="resume" class="btn btn-primary" type="button" hidden>Resume</button>
+          <span class="band-key">or press <kbd id="stop-key">Alt+Shift+S</kbd></span>
+        </div>
+      </section>
+
+      <div class="layout">
+        <main class="main">
+          <section class="section" aria-labelledby="agents-title">
+            <div class="section-head">
+              <h2 id="agents-title">Agents</h2>
+              <span id="agents-count" class="count">0 connected</span>
+            </div>
+            <ul id="agents" class="rows"></ul>
+            <p id="agents-empty" class="empty">
+              No agents connected. Add Sprout to your agent's MCP settings, then ask it to use Sprout.
+            </p>
+          </section>
+
+          <section class="section" aria-labelledby="sites-title">
+            <div class="section-head">
+              <h2 id="sites-title">Sites</h2>
+              <span id="sites-count" class="count">0 sites</span>
+            </div>
+            <p class="legend">
+              <span><b>Look</b> lets agents read and take screenshots.</span>
+              <span><b>Act</b> also lets them click, type, and scroll.</span>
+            </p>
+            <ul id="sites" class="rows"></ul>
+            <p id="sites-empty" class="empty">
+              No sites yet. Sprout asks you the first time an agent opens a site.
+            </p>
+          </section>
+
+          <!-- Phase 3, step 3.12: pages the scan flagged. Kept until you clear them. -->
+          <section class="section" aria-labelledby="flags-title">
+            <div class="section-head">
+              <h2 id="flags-title">Flagged pages</h2>
+              <span id="flags-count" class="count">0 pages</span>
+            </div>
+            <ul id="flags" class="rows"></ul>
+            <p id="flags-empty" class="empty">
+              No flagged pages. Sprout checks each page before an agent reads it and lists anything aimed at AI agents here.
+            </p>
+          </section>
+
+          <!-- Phase 4, step 4.11: saved logins. Agents only ever see the handle. -->
+          <section class="section" aria-labelledby="logins-title">
+            <div class="section-head">
+              <h2 id="logins-title">Saved logins</h2>
+              <button id="add-login" class="btn btn-quiet" type="button">Add login</button>
+            </div>
+            <form id="login-form" class="login-form" hidden>
+              <label class="field"><span>Site</span><input id="login-origin" type="url" placeholder="https://github.com" required /></label>
+              <label class="field"><span>Username</span><input id="login-username" autocomplete="off" required /></label>
+              <label class="field"><span>Password</span><input id="login-password" type="password" autocomplete="new-password" required /></label>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Save login</button>
+                <button id="cancel-login" class="btn btn-quiet" type="button">Cancel</button>
+              </div>
+              <p id="login-error" class="fine error" hidden></p>
+            </form>
+            <ul id="logins" class="rows"></ul>
+            <p id="logins-empty" class="empty">
+              No saved logins. Agents pause and hand sign-in back to you on every password field.
+            </p>
+          </section>
+        </main>
+
+        <aside class="side">
+          <section class="section" aria-labelledby="settings-title">
+            <h2 id="settings-title">Settings</h2>
+
+            <label class="setting">
+              <span class="setting-text">
+                <span class="setting-name">Allow local addresses</span>
+                <span class="setting-help">Lets agents open localhost and other private network pages, such as test servers.</span>
+              </span>
+              <input id="private-hosts" class="switch" type="checkbox" role="switch" />
+            </label>
+
+            <div class="setting">
+              <span class="setting-text">
+                <span class="setting-name">Stop shortcut</span>
+                <span class="setting-help">Pauses every agent and detaches from all tabs.</span>
+              </span>
+              <button id="change-shortcut" class="btn btn-quiet" type="button">Change</button>
+            </div>
+          </section>
+
+          <section class="section" aria-labelledby="checks-title">
+            <div class="section-head">
+              <h2 id="checks-title">Setup check</h2>
+              <button id="recheck" class="btn btn-quiet" type="button">Check again</button>
+            </div>
+            <ul id="checks" class="checks"></ul>
+            <p id="checked-at" class="fine">Not checked yet.</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Rows are cloned from these templates and filled with textContent only (page data is untrusted). -->
+    <template id="agent-row">
+      <li class="row agent">
+        <span class="agent-dot" aria-hidden="true"></span>
+        <div class="row-main">
+          <p class="row-title"><span data-field="name"></span><span class="tag" data-field="state"></span></p>
+          <p class="row-sub" data-field="activity"></p>
+        </div>
+        <span class="row-meta" data-field="tabs"></span>
+        <button class="btn btn-quiet" type="button" data-action="show-tabs">Show tabs</button>
+      </li>
+    </template>
+
+    <template id="site-row">
+      <li class="row site">
+        <div class="row-main">
+          <p class="row-title origin" data-field="origin"></p>
+          <p class="row-sub" data-field="since"></p>
+        </div>
+        <fieldset class="tier">
+          <legend class="sr-only" data-field="legend"></legend>
+          <label><input type="radio" value="none" /><span>Off</span></label>
+          <label><input type="radio" value="look" /><span>Look</span></label>
+          <label><input type="radio" value="act" /><span>Act</span></label>
+        </fieldset>
+      </li>
+    </template>
+
+    <template id="flag-row">
+      <li class="row flag">
+        <span class="flag-mark" aria-hidden="true"></span>
+        <div class="row-main">
+          <p class="row-title origin" data-field="page"></p>
+          <p class="row-sub" data-field="reasons"></p>
+        </div>
+        <span class="tag tag-warn" data-field="verdict"></span>
+        <button class="btn btn-quiet" type="button" data-action="clear-flag">Clear</button>
+      </li>
+    </template>
+
+    <template id="login-row">
+      <li class="row login">
+        <div class="row-main">
+          <p class="row-title"><span class="origin" data-field="origin"></span></p>
+          <p class="row-sub"><span data-field="username"></span>, agents see <code data-field="handle"></code></p>
+        </div>
+        <span class="tag" data-field="approved"></span>
+        <button class="btn btn-quiet" type="button" data-action="delete-login">Delete</button>
+      </li>
+    </template>
+
+    <template id="check-row">
+      <li class="check" data-status="ok">
+        <svg class="check-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path class="i-ok" d="M3.5 8.5l3 3 6-7" />
+          <path class="i-warn" d="M8 4v5M8 11.5v.5" />
+          <path class="i-fail" d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+        </svg>
+        <div class="check-text">
+          <p class="check-name" data-field="name"></p>
+          <p class="check-fix" data-field="fix"></p>
+        </div>
+      </li>
+    </template>
+
+    <script src="dashboard.js" type="module"></script>
+  </body>
+</html>
