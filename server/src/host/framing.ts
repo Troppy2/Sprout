@@ -1,16 +1,10 @@
 /**
- * Chrome native messaging framing: every message is a 4-byte little-endian
- * length followed by that many bytes of UTF-8 JSON, on the host's stdin/stdout.
- *
- * Read first:
- *  - https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host-protocol
- *  - https://nodejs.org/api/buffer.html#bufreaduint32leoffset
- *
- * Trap: one stdin `data` chunk can hold half a frame, exactly one, or several,
- * and the split can land inside the 4-byte length itself.
+ * Chrome native messaging framing: a 4-byte little-endian length, then that
+ * many bytes of UTF-8 JSON. One stdin chunk can hold part of a frame, one
+ * frame, or several, and a split can land inside the length prefix.
  */
-import { MAX_TO_EXTENSION_BYTES } from "../protocol.js";
 import { Buffer } from "node:buffer";
+import { MAX_TO_EXTENSION_BYTES } from "../protocol.js";
 
 export class FrameTooLargeError extends Error {
   constructor(bytes: number) {
@@ -33,8 +27,8 @@ export class FrameReader {
       const body = this.buf.subarray(4, 4 + length);
       try {
         messages.push(JSON.parse(body.toString("utf8")));
-      } catch (error) {
-        console.error(`Failed to parse JSON: ${error}`);
+      } catch {
+        console.error(`[sprout-host] skipped a ${length}-byte frame that is not JSON`);
       }
       this.buf = this.buf.subarray(4 + length);
     }

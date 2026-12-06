@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { BridgeError, callExtension, rotateToken, startServer, tokenFilePath } from "./bridge.js";
+import { callExtension, HOST_UNAVAILABLE_MESSAGE, PipeError, setClientIdentity } from "./pipe.js";
 import {
   computerInput,
   navigateInput,
@@ -49,20 +49,21 @@ function errorResult(text: string) {
   return { isError: true, content: [{ type: "text" as const, text }] };
 }
 
-/** Turns bridge failures into something the model can act on (BB-011). */
-function toErrorResult(error: unknown) {
-  if (error instanceof BridgeError) {
-    if (error.code === "extension_not_connected") {
-      return errorResult(
-        "Sprout extension not connected. Open Chrome with the Sprout extension enabled, then try again.",
-      );
-    }
-    if (error.code === "invalid_port") {
-      return errorResult("Sprout could not start: the bridge port is invalid. Check SPROUT_PORT.");
-    }
-    return errorResult(`Sprout bridge error (${error.code}): ${error.message}`);
-  }
+/** The extension answered with something the server cannot use. */
+class InvalidResponseError extends Error {
+  readonly code = "invalid_response";
+}
 
+/** Turns pipe failures into something the model can act on (BB-011). Never throws. */
+function toErrorResult(error: unknown) {
+  if (error instanceof PipeError) {
+    if (error.code === "host_unavailable") return errorResult(HOST_UNAVAILABLE_MESSAGE);
+    if (error.code === "extension_error") return errorResult(`Sprout: ${error.message}`);
+    return errorResult(`Sprout error (${error.code}): ${error.message}`);
+  }
+  if (error instanceof InvalidResponseError) {
+    return errorResult(`Sprout error (invalid_response): ${error.message}`);
+  }
   return errorResult(`Sprout error: ${error instanceof Error ? error.message : String(error)}`);
 }
 
@@ -78,11 +79,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function asTabList(value: unknown) {
   if (!Array.isArray(value)) {
-    throw new BridgeError("invalid_response", "The extension did not return a tab list.");
+    throw new InvalidResponseError("The extension did not return a tab list.");
   }
   return value.map((tab) => {
     if (!isRecord(tab)) {
-      throw new BridgeError("invalid_response", "The extension returned a malformed tab entry.");
+      throw new InvalidResponseError("The extension returned a malformed tab entry.");
     }
     return {
       tabId: Number(tab.tabId),
@@ -155,7 +156,7 @@ server.registerTool(
       });
 
       if (!isRecord(result) || typeof result.tabId !== "number") {
-        throw new BridgeError("invalid_response", "The extension did not return the new tab id.");
+        throw new InvalidResponseError("The extension did not return the new tab id.");
       }
 
       return textResult(
@@ -180,7 +181,7 @@ server.registerTool(
       const result = await callExtension({ tool: "navigate", args: { tabId, url } });
 
       if (!isRecord(result)) {
-        throw new BridgeError("invalid_response", "The extension did not return the navigation result.");
+        throw new InvalidResponseError("The extension did not return the navigation result.");
       }
 
       const finalUrl = typeof result.url === "string" ? result.url : url;
@@ -205,11 +206,11 @@ server.registerTool(
       const result = await callExtension({ tool: "computer", args: { tabId, action: "screenshot" } });
 
       if (!isRecord(result) || typeof result.image !== "string") {
-        throw new BridgeError("invalid_response", "The extension did not return screenshot data.");
+        throw new InvalidResponseError("The extension did not return screenshot data.");
       }
 
       if (result.image.length > MAX_SCREENSHOT_BASE64) {
-        throw new BridgeError("invalid_response", "The extension returned a screenshot larger than Sprout allows.");
+        throw new InvalidResponseError("The extension returned a screenshot larger than Sprout allows.");
       }
 
       const width = Number(result.width);
@@ -232,29 +233,38 @@ server.registerTool(
   },
 );
 
+// 2.5 (#10): the client owns our lifetime. Nothing but stdin closing may end
+// the process; a stray rejection or a throw in a handler is logged and survived.
+process.on("unhandledRejection", (reason) => {
+  console.error("Sprout: unhandled rejection (kept running):", reason);
+});
+process.on("uncaughtException", (error) => {
+  console.error("Sprout: uncaught exception (kept running):", error);
+});
+
+// Test hook for the resilience suite: proves the handler above keeps us alive.
+if (process.env.SPROUT_TEST_HOOKS === "1") {
+  server.registerTool(
+    "__test_throw",
+    { title: "test", description: "test only", inputSchema: {} },
+    async () => {
+      void Promise.reject(new Error("test: unhandled rejection"));
+      throw new Error("test: handler threw");
+    },
+  );
+}
+
 async function main(): Promise<void> {
-  // `node dist/index.js --rotate-token`: replace the pairing token and exit.
-  // The token is not printed (SEC-004); the user copies it from the file.
-  if (process.argv.includes("--rotate-token")) {
-    rotateToken();
-    console.error(`Sprout wrote a new pairing token to ${tokenFilePath()}.`);
-    console.error("Paste the file's contents into the Sprout extension popup. The old token no longer works.");
-    process.exit(0);
-  }
-
-  try {
-    startServer();
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  }
-
-  // The MCP client owns our lifetime. The bridge socket keeps the event loop
-  // alive, so without this an orphaned server holds the port and the next
-  // client fails with "already in use" (BB-027).
   const shutdown = () => process.exit(0);
   process.stdin.on("end", shutdown);
   process.stdin.on("close", shutdown);
+
+  // clientInfo arrives with initialize; the host shows it in the dashboard and
+  // names the agent's tab group after it (2.8).
+  server.server.oninitialized = () => {
+    const info = server.server.getClientVersion();
+    setClientIdentity({ client: info?.name ?? "unknown", clientVersion: info?.version ?? "unknown" });
+  };
 
   const transport = new StdioServerTransport();
   transport.onclose = shutdown;
@@ -263,6 +273,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
+  // Only reachable if stdio itself cannot start; there is nothing to serve.
   console.error("Sprout failed to start:", error);
   process.exit(1);
 });
