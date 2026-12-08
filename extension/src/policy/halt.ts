@@ -3,10 +3,8 @@
  * message and leaks nothing about the page. Lives in chrome.storage.session so
  * it survives a worker restart, and only extension pages can clear it.
  *
- * Set by: Stop (stop.ts), the sensitive-field check in phase 3, the user.
+ * Set by: Stop (stop.ts), the sensitive-field check in phase 4, the user.
  * Cleared by: the Resume button in the popup. Never by a tool or a bridge frame.
- *
- * STARTER FILE (phase 3, step 3.5).
  */
 
 export const HALT_KEY = "halted";
@@ -19,27 +17,50 @@ export interface HaltState {
   /** Shown to the USER in the popup only, never returned to the model. */
   reason?: string;
   since?: number;
+  /** Set by a flagged-page halt: the scan key whose prompt may lift it. */
+  scanKey?: string;
 }
 
-/**
- * TODO(3.5): read the flag. If storage throws, return halted: true.
- * Fail closed: a broken read must never mean "go ahead".
- */
+/** Reads the flag. A storage error or a malformed value reads as halted (fail closed). */
 export async function readHalt(): Promise<HaltState> {
-  throw new Error("TODO(3.5): readHalt");
+  let raw: unknown;
+  try {
+    raw = (await chrome.storage.session.get(HALT_KEY))[HALT_KEY];
+  } catch {
+    return { halted: true, reason: "Could not read the halt flag" };
+  }
+  if (raw === undefined) return { halted: false };
+  // Anything we did not write ourselves counts as halted (fail closed).
+  if (!raw || typeof raw !== "object" || (raw as HaltState).halted !== true) {
+    return { halted: true, reason: "Halt flag unreadable" };
+  }
+  const s = raw as HaltState;
+  return {
+    halted: true,
+    reason: typeof s.reason === "string" ? s.reason : undefined,
+    since: s.since,
+    scanKey: typeof s.scanKey === "string" ? s.scanKey : undefined,
+  };
 }
 
-/** TODO(3.5): write { halted: true, reason, since: Date.now() }. */
-export async function setHalt(reason: string): Promise<void> {
-  throw new Error("TODO(3.5): setHalt");
+/** Halts every tool. `scanKey` marks a flagged-page halt that its own prompt may lift. */
+export async function setHalt(reason: string, scanKey?: string): Promise<void> {
+  const state: HaltState = { halted: true, reason, since: Date.now(), ...(scanKey ? { scanKey } : {}) };
+  await chrome.storage.session.set({ [HALT_KEY]: state });
 }
 
-/** TODO(3.5): popup Resume only. Remove the key. */
+/** Popup and dashboard Resume only. */
 export async function clearHalt(): Promise<void> {
-  throw new Error("TODO(3.5): clearHalt");
+  await chrome.storage.session.remove(HALT_KEY);
 }
 
-/** TODO(3.5): throw `new Error(HALTED_MESSAGE)` when halted. The gate calls this first. */
+/** Lifts only the halt THIS flagged page's prompt caused; a Stop press or another page's flag stays. */
+export async function clearScanHalt(key: string): Promise<void> {
+  const halt = await readHalt();
+  if (halt.halted && halt.scanKey === key) await clearHalt();
+}
+
+/** Throws HALTED_MESSAGE when halted. The gate calls this first. */
 export async function assertNotHalted(): Promise<void> {
-  throw new Error("TODO(3.5): assertNotHalted");
+  if ((await readHalt()).halted) throw new Error(HALTED_MESSAGE);
 }

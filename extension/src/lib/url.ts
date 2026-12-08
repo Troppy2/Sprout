@@ -12,7 +12,7 @@ const PRIVATE_HOSTNAMES = new Set(["localhost", "metadata.google.internal"]);
 /**
  * Suffixes that only resolve on a local network or inside a company (SEC-066).
  * The policy sees names, not the IPs they resolve to, so these are refused by
- * name. Resolved-IP checking is planned for phase 2.
+ * name. Resolved IPs are not checked yet.
  */
 const PRIVATE_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain"];
 

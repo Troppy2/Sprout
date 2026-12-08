@@ -1,11 +1,13 @@
-// Phase 2, step 2.8 (GitHub #7): one green tab group per agent.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeChrome } from "../helpers/fake-chrome";
 import { freshChrome } from "../helpers/setup";
 
 let fake: FakeChrome;
+
 let tabsCreate: typeof import("../../src/tools/tabs_create").tabsCreate;
+
 let tabsContext: typeof import("../../src/tools/tabs_context").tabsContext;
+
 let group: typeof import("../../src/lib/group");
 
 beforeEach(async () => {
@@ -51,8 +53,6 @@ describe("one tab group per agent", () => {
   });
 
   it("a client that left: next 'opencode' adopts its group", async () => {
-    // Slots are reused by the transport (transport.test.ts), so the next
-    // opencode arrives with the same agentKey and finds the same group.
     const first = await tabsCreate({}, opencode);
     const again = await tabsCreate({}, { agentKey: "opencode#1" });
     expect(again.groupId).toBe(first.groupId);

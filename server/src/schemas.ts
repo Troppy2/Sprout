@@ -2,34 +2,34 @@
  * Zod input schemas for every MCP tool. One schema per tool. Tool names mirror
  * Claude in Chrome, see `design/tools.md`.
  *
- * The extension enforces the same policy again (`extension/src/lib/url.ts`).
- * These schemas are the cheap first rejection so a bad URL never reaches Chrome.
+ * Only the scheme is checked here. Private hosts are the extension's call
+ * (`extension/src/lib/url.ts`), because the allow-local switch lives there (BS-C4).
  */
 import { z } from "zod";
-import {
-  BLOCKED_HOST_MESSAGE,
-  BLOCKED_URL_MESSAGE,
-  isAllowedUrl,
-  isNavigableTarget,
-} from "./url-policy.js";
 
-/**
- * Local fixture servers live on 127.0.0.1, so the private-host rule has an
- * explicit opt-in. Off by default: the agent should not wander into the router,
- * a dev server, or a cloud metadata endpoint just because a page suggested it.
- */
-function urlOk(navigable: boolean) {
-  return (value: string): boolean => {
-    const options = { allowPrivateHosts: process.env.SPROUT_ALLOW_PRIVATE_HOSTS === "1" };
-    return navigable ? isNavigableTarget(value, options) : isAllowedUrl(value, options);
-  };
+export const BLOCKED_URL_MESSAGE =
+  'Blocked URL. Sprout only opens http: and https: pages, plus "about:blank" for an empty tab. ' +
+  "file:, data:, blob:, javascript:, chrome:, devtools: and view-source: are refused.";
+
+function isAllowedUrl(value: string): boolean {
+  if (value === "about:blank") return true;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+function isNavigableTarget(value: string): boolean {
+  return value === "back" || value === "forward" || isAllowedUrl(value);
 }
 
 const tabId = z
   .number()
   .int()
   .min(0)
-  .describe("Tab id from tabs_context. Must be a tab in the Sprout group.");
+  .describe("Tab id from tabs_context. Must be a tab in your Sprout group.");
 
 /** No arguments: lists the tabs the agent is allowed to touch. */
 export const tabsContextInput = z.object({});
@@ -45,11 +45,9 @@ export const tabsCreateInput = z.object({
     .string()
     .trim()
     .min(1)
-    .refine(urlOk(false), {
-      message: `${BLOCKED_URL_MESSAGE} ${BLOCKED_HOST_MESSAGE}`,
-    })
+    .refine(isAllowedUrl, { message: BLOCKED_URL_MESSAGE })
     .optional()
-    .describe('Absolute http: or https: URL on a public host. Defaults to "about:blank".'),
+    .describe('Absolute http: or https: URL. Defaults to "about:blank".'),
 });
 
 /** A URL, or "back" / "forward" to walk the tab's history. */
@@ -59,14 +57,41 @@ export const navigateInput = z.object({
     .string()
     .trim()
     .min(1)
-    .refine(urlOk(true), {
-      message: `${BLOCKED_URL_MESSAGE} ${BLOCKED_HOST_MESSAGE} "back" and "forward" are also accepted.`,
-    })
-    .describe('Absolute http: or https: URL on a public host, or "back" / "forward".'),
+    .refine(isNavigableTarget, { message: `${BLOCKED_URL_MESSAGE} "back" and "forward" are also accepted.` })
+    .describe('Absolute http: or https: URL, or "back" / "forward".'),
 });
 
-/** Phase 1 only exposes the screenshot action; phase 3 adds click, type, scroll, key. */
+/** Phase 1 only exposes the screenshot action; phase 4 adds click, type, scroll, key. */
 export const computerInput = z.object({
   tabId,
   action: z.literal("screenshot").describe("Phase 1 supports only screenshot."),
+});
+
+const region = z
+  .string()
+  .regex(/^r\d+$/, 'region is a page map id like "r3"')
+  .describe('A region id from the page map, like "r3".');
+
+/** No region: the page map. region: that region's elements. ref: one element and its children. */
+export const readPageInput = z.object({
+  tabId,
+  region: region.optional(),
+  offset: z.number().int().min(0).optional().describe("Start position inside a region or a ref's children, from the previous chunk's \"N more\" line."),
+  ref: z
+    .string()
+    .regex(/^ref_\d+$/, 'ref looks like "ref_12"')
+    .optional()
+    .describe('An element ref from read_page or find, like "ref_12".'),
+});
+
+/** Visible text only, optionally one region. */
+export const getPageTextInput = z.object({
+  tabId,
+  region: region.optional(),
+});
+
+/** Plain word match over the page's controls, top 5. */
+export const findInput = z.object({
+  tabId,
+  query: z.string().trim().min(1).max(200).describe('What to look for, in plain words: "add to cart button".'),
 });
