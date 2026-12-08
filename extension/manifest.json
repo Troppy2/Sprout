@@ -23,6 +23,10 @@
     },
     "default_popup": "popup/popup.html"
   },
+  "options_ui": {
+    "page": "dashboard/dashboard.html",
+    "open_in_tab": true
+  },
   "commands": {
     "sprout-stop": {
       "suggested_key": { "default": "Alt+Shift+S" },
@@ -35,6 +39,7 @@
     "tabGroups",
     "storage",
     "alarms",
-    "downloads"
+    "downloads",
+    "nativeMessaging"
   ]
 }

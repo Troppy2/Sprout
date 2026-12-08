@@ -13,7 +13,6 @@ export const PROTOCOL_VERSION = "sprout.v2";
 /** The name registered with Chrome. Must match the host manifest and connectNative(). */
 export const HOST_NAME = "com.sprout.host";
 
-/** Chrome derives it from extension/manifest.json `key`; the host manifest allows only this origin. */
 export const SPROUT_EXTENSION_ID = "njkdmnnddihonlemhncieneengnaijop";
 
 /** Chrome refuses host-to-extension messages larger than this. */
