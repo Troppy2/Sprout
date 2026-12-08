@@ -1,6 +1,5 @@
 /**
- * The MCP server's side of the pipe. Replaces bridge.ts at step 2.7, keeping
- * the same `callExtension(request)` shape so no tool registration changes.
+ * The MCP server's side of the pipe: `callExtension(request)` for every tool.
  */
 
 import { createConnection, type Socket } from "node:net";
@@ -192,10 +191,6 @@ function open(path: string): Promise<Socket> {
   });
 }
 
-/**
- * Mutual HMAC (see host/pipe-server.ts): prove we hold the secret, then make
- * the host prove it too, so a fake host on the pipe never gets a hello.
- */
 function handshake(s: Socket, reader: FrameReader, secret: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const myNonce = newNonce();
@@ -277,7 +272,6 @@ function scheduleReconnect(): void {
   reconnectTimer.unref();
 }
 
-/** One reader per socket so no bytes are lost between handshake and steady state. */
 function frameReader(s: Socket): FrameReader {
   let handler: (msg: Frame) => void = () => {};
   const lines = new LineReader();
@@ -286,7 +280,7 @@ function frameReader(s: Socket): FrameReader {
     try {
       frames = lines.push(chunk);
     } catch {
-      s.destroy(); // oversized line: drop the connection, "close" cleans up
+      s.destroy();
       return;
     }
     for (const msg of frames) {
@@ -301,12 +295,10 @@ function send(s: Socket, msg: Frame): void {
   s.write(encodeLine(msg));
 }
 
-/** Tests only. */
 export function setCallTimeoutForTests(ms: number): void {
   callTimeoutMs = ms;
 }
 
-/** Tests only: forget the connection and every pending call. */
 export function resetPipeForTests(): void {
   const s = socket;
   socket = null;

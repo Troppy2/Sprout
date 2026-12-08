@@ -7,6 +7,7 @@ import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist/popup", { recursive: true });
 mkdirSync("dist/approve", { recursive: true });
+mkdirSync("dist/dashboard", { recursive: true });
 
 const common = {
   bundle: true,
@@ -23,7 +24,13 @@ async function main() {
   // The approve window (MVP 1 grants and submit confirms). It reuses popup/tokens.css.
   await build({ ...common, entryPoints: ["src/approve/approve.ts"], outfile: "dist/approve/approve.js" });
 
+  // The dashboard tab page (also the options page). Gets its own copy of tokens.css.
+  await build({ ...common, entryPoints: ["src/dashboard/dashboard.ts"], outfile: "dist/dashboard/dashboard.js" });
+
   copyFileSync("manifest.json", "dist/manifest.json");
+  copyFileSync("src/dashboard/dashboard.html", "dist/dashboard/dashboard.html");
+  copyFileSync("src/dashboard/dashboard.css", "dist/dashboard/dashboard.css");
+  copyFileSync("styles/tokens.css", "dist/dashboard/tokens.css");
   // App icons (concept A seedling, source: icons/sprout.svg).
   mkdirSync("dist/icons", { recursive: true });
   for (const px of [16, 32, 48, 128]) copyFileSync(`icons/icon-${px}.png`, `dist/icons/icon-${px}.png`);

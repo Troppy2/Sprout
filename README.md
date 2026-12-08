@@ -37,14 +37,16 @@ Sprout starts from the opposite end:
 MCP client (Claude Code, OpenCode, Codex, Cursor...)
    │  MCP over stdio
 Sprout server (Node)
-   │  WebSocket on 127.0.0.1, pairing token, pinned extension origin
+   │  local pipe, mutual HMAC on a per-session secret
+Sprout host (Node, started by Chrome)
+   │  Chrome native messaging, pinned extension id
 Sprout extension (Chrome MV3)
    │  gate: halted? tab in the Sprout group? site granted at this level?
    │  chrome.debugger (CDP), chrome.tabs, chrome.tabGroups
-Your Chrome, inside a green "Sprout" tab group
+Your Chrome, one green "Sprout: <client>" tab group per agent
 ```
 
-- The agent only touches tabs in its own green **Sprout** tab group.
+- Each agent only touches tabs in its own green group (`Sprout: opencode`, `Sprout: codex`). Many clients can drive one Chrome at once.
 - It uses the Chrome DevTools Protocol through `chrome.debugger`, so clicks are real browser input, not injected scripts. Chrome shows a "started debugging this browser" banner while Sprout is attached.
 - Tool names mirror Claude in Chrome (`tabs_context`, `navigate`, `computer`, `read_page`, `find`), so prompts written for it carry over.
 
@@ -53,8 +55,10 @@ Your Chrome, inside a green "Sprout" tab group
 | Tool | What it does | Status |
 |------|--------------|--------|
 | `ping` | Checks the extension is connected | ✅ |
-| `tabs_context` | Lists the tabs in the Sprout group | ✅ |
-| `tabs_create` | Opens a tab in the Sprout group | ✅ |
+| `tabs_context` | Lists the tabs in your agent's group | ✅ |
+| `tabs_create` | Opens a tab in your agent's group | ✅ |
+| Many agents at once | One group per MCP client, no port, no token | ✅ |
+| Dashboard | Live agents, setup check, allow-local switch | ✅ |
 | `navigate` | Loads a URL, or goes back or forward | ✅ |
 | `computer` screenshot | Captures the visible page | ✅ |
 | Per-site grants + approve window | Look / Act per site, asked on first use | 🚧 MVP 1 |
@@ -75,13 +79,12 @@ cd Sprout
 node scripts/setup.mjs
 ```
 
-The script builds everything, wires Sprout into Codex if you use it, copies the pairing token to your clipboard, and opens Chrome's extensions page. Then:
+The script builds everything, registers the Sprout native host, wires Sprout into Codex if you use it, and opens Chrome's extensions page. Then:
 
 1. In `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and choose `extension/dist`.
-2. Paste the token into the Sprout popup.
-3. Restart your MCP client and check that Sprout is connected.
+2. Restart your MCP client and check that Sprout is listed.
 
-Ask your agent: *"Use Sprout to open example.com and take a screenshot."*
+No token, no port. Ask your agent: *"Use Sprout to open example.com and take a screenshot."*
 
 For other MCP clients, flags, troubleshooting, and the manual steps, see **[SETUP.md](SETUP.md)**.
 
@@ -93,23 +96,33 @@ Want your coding agent to handle setup? Copy the **[agent setup prompt](SETUP.md
 cd server && npm run fixtures     # http://127.0.0.1:8787/
 ```
 
-Sprout blocks local addresses by default. To use the test pages, set `SPROUT_ALLOW_PRIVATE_HOSTS=1` in your MCP client's `env` for Sprout, and run `chrome.storage.local.set({ allowPrivateHosts: true })` in the extension's service worker console.
+Sprout blocks local addresses by default. To use the test pages, open the Sprout dashboard and turn on **Allow local addresses**.
 
-### Configuration
+## Using Sprout from your agent
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `SPROUT_PORT` | `17373` | Bridge port. Set the same value in the extension: `chrome.storage.local.set({ port: N })` |
-| `SPROUT_TOKEN_FILE` | `~/.sprout/token` | Where the pairing token lives |
-| `SPROUT_ALLOW_PRIVATE_HOSTS` | unset | `1` lets Sprout open localhost and private network addresses |
+Sprout is a plain stdio MCP server, so any MCP client can use it. Add it once:
+
+```json
+{ "mcpServers": { "sprout": { "command": "node", "args": ["/absolute/path/to/Sprout/server/dist/index.js"] } } }
+```
+
+(Codex uses `[mcp_servers.sprout]` in `~/.codex/config.toml`; see [SETUP.md](SETUP.md#3-add-the-server-to-your-mcp-client).)
+
+Then just ask in plain language. The server sends the model instructions on how to use the tools safely. Examples:
+
+- *"Use Sprout to open news.ycombinator.com and tell me the top 3 stories."*
+- *"Open my GitHub notifications in Sprout and summarize them."*
+- *"With Sprout, go to example.com, take a screenshot, and describe the page."*
+
+What happens: the model calls `tabs_create` (opens a tab in its own green group), `navigate`, then `computer` with `screenshot` to look. Run two clients at once (for example OpenCode and Codex) and each gets its own group; neither can touch the other's tabs. Open the Sprout popup, then **Open dashboard**, to see who is connected.
 
 ## Security model
 
 Sprout gives an AI model your signed-in browser, so it is built around what that model is allowed to do, not around trusting it.
 
 **What Sprout enforces in code:**
-- The bridge listens on `127.0.0.1` only and accepts only the Sprout extension with the pairing token.
-- The agent only touches tabs in the Sprout tab group.
+- Nothing listens on a network port. Servers reach Chrome through a local pipe with a mutual HMAC handshake, and the host accepts only the Sprout extension.
+- Each agent only touches tabs in its own tab group.
 - Only `http:` and `https:` pages. Local network addresses, redirects to them, and downloads are blocked.
 - Per-site Look / Act grants, set only by you, in the extension's own window *(MVP 1)*.
 - Submit-class actions confirm every time; password fields and Stop pause everything *(MVP 1)*.
