@@ -1,4 +1,3 @@
-// Phase 2, steps 2.2 + 2.4. Real sockets on a unique SPROUT_PIPE per test.
 import net from "node:net";
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,6 +15,7 @@ import {
 import { testPipeEnv } from "../helpers/pipe-env.js";
 
 let env: { home: string; pipe: string };
+
 const servers: net.Server[] = [];
 
 beforeEach(() => {
@@ -34,7 +34,6 @@ afterEach(async () => {
   rmSync(env.home, { recursive: true, force: true });
 });
 
-/** Opens a raw socket and returns a line-level driver. */
 function rawClient(): Promise<{ socket: net.Socket; next: () => Promise<Record<string, unknown> | "closed"> }> {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection(env.pipe);
@@ -103,13 +102,12 @@ describe("pipe handshake", () => {
   it("no hello within the timeout is disconnected", async () => {
     await host(newSecret(), () => {}, 100);
     const { next } = await rawClient();
-    await next(); // challenge
+    await next();
     expect(await next()).toBe("closed");
   });
 
   it("a fake host with the wrong secret is refused by the server (mutual)", async () => {
     writeSessionSecret(newSecret(), sessionFilePath());
-    // The fake host does not know the secret: it answers with a made-up proof.
     const fake = net.createServer((socket) => {
       const reader = new LineReader();
       socket.on("error", () => {});
@@ -128,7 +126,6 @@ describe("pipe handshake", () => {
   });
 });
 
-/** A real pipe server answering tool frames with `answer`. */
 async function fakeExtensionHost(answer: (frame: Record<string, unknown>, conn: PipeConnection) => void) {
   const secret = writeSessionSecret(newSecret(), sessionFilePath());
   let connects = 0;

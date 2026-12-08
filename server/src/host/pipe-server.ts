@@ -1,19 +1,3 @@
-/**
- * The host's listener: the only thing in Sprout that listens, and it is a
- * named pipe / Unix socket, never a TCP port.
- *
- * Read first:
- *  - https://nodejs.org/api/net.html#identifying-paths-for-ipc-connections
- *  - https://nodejs.org/api/net.html#servershandle-backlog-callback (listen on a path)
- *  - https://nodejs.org/api/net.html#event-error (EADDRINUSE on a pipe means another host owns it)
- *
- * Handshake (lines, see lines.ts and protocol.ts):
- *   host -> server  {type:"challenge", nonce: A}
- *   server -> host  {type:"proof", proof: HMAC(secret, A), nonce: B}
- *   host -> server  {type:"host-proof", proof: HMAC(secret, B)}
- *   server -> host  {type:"hello", ...}            -> onClient(conn, hello)
- * Anything else, a bad proof, or no hello within 5 s: close the socket.
- */
 import { chmodSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -23,9 +7,7 @@ import { newNonce, proofFor, verifyProof } from "./session.js";
 
 export interface PipeConnection {
   socket: net.Socket;
-  /** Writes one frame as a line. Never throws: a dead socket drops the frame. */
   send: (frame: unknown) => void;
-  /** Frames after the hello, one call per frame. Set by the router. */
   onFrame: (frame: unknown) => void;
   onClose: () => void;
 }
@@ -34,7 +16,6 @@ export interface PipeServerOptions {
   pipePath: string;
   secret: string;
   onClient: (connection: PipeConnection, hello: HelloFrame) => void;
-  /** Tests pass a short value. */
   helloTimeoutMs?: number;
 }
 
@@ -74,21 +55,17 @@ function handleSocket(socket: net.Socket, options: PipeServerOptions): void {
   const hostNonce = newNonce();
   let serverNonce = "";
   let stage: "proof" | "hello" | "open" | "closed" = "proof";
-
   const connection: PipeConnection = {
     socket,
     send: (frame) => {
       if (socket.destroyed || !socket.writable) return;
       try {
         socket.write(encodeLine(frame));
-      } catch {
-        // dead socket: drop
-      }
+      } catch {}
     },
     onFrame: () => {},
     onClose: () => {},
   };
-
   const close = () => {
     if (stage === "closed") return;
     const wasOpen = stage === "open";
@@ -97,11 +74,9 @@ function handleSocket(socket: net.Socket, options: PipeServerOptions): void {
     socket.destroy();
     if (wasOpen) connection.onClose();
   };
-
   const timer = setTimeout(close, options.helloTimeoutMs ?? DEFAULT_HELLO_TIMEOUT_MS);
   timer.unref();
-
-  socket.on("error", () => {}); // "close" follows and does the work
+  socket.on("error", () => {});
   socket.on("close", close);
 
   socket.on("data", (chunk: Buffer) => {
@@ -120,7 +95,6 @@ function handleSocket(socket: net.Socket, options: PipeServerOptions): void {
         continue;
       }
       if (!isRecord(frame)) return close();
-
       if (stage === "proof") {
         if (!isValidProof(frame, options.secret, hostNonce)) return close();
         serverNonce = frame.nonce;
@@ -128,8 +102,6 @@ function handleSocket(socket: net.Socket, options: PipeServerOptions): void {
         stage = "hello";
         continue;
       }
-
-      // stage === "hello"
       if (!isHello(frame)) return close();
       clearTimeout(timer);
       stage = "open";
@@ -149,15 +121,12 @@ function handleSocket(socket: net.Socket, options: PipeServerOptions): void {
 
 export function startPipeServer(options: PipeServerOptions): Promise<net.Server> {
   const isUnixSocket = process.platform !== "win32" && !options.pipePath.startsWith("\\\\");
-
   if (isUnixSocket) {
     mkdirSync(path.dirname(options.pipePath), { recursive: true, mode: 0o700 });
-    if (existsSync(options.pipePath)) unlinkSync(options.pipePath); // stale socket from a crash
+    if (existsSync(options.pipePath)) unlinkSync(options.pipePath);
   }
-
   return new Promise((resolve, reject) => {
     const server = net.createServer((socket) => handleSocket(socket, options));
-
     server.once("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "EADDRINUSE") {
         console.error("[sprout-host] Another Chrome profile or Sprout host owns the pipe.");
@@ -166,14 +135,11 @@ export function startPipeServer(options: PipeServerOptions): Promise<net.Server>
       }
       reject(error);
     });
-
     server.listen(options.pipePath, () => {
       if (isUnixSocket) {
         try {
           chmodSync(options.pipePath, 0o600);
-        } catch {
-          // folder is 0700 already
-        }
+        } catch {}
       }
       server.on("error", (error) => console.error(`[sprout-host] pipe error: ${error.message}`));
       resolve(server);

@@ -1,4 +1,3 @@
-// Phase 2, step 2.2. SPROUT_HOME-free: every test passes an explicit file in a temp dir.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,9 +13,11 @@ import {
 } from "../../src/host/session.js";
 
 let dir = "";
+
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "sprout-"));
 });
+
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("session secret", () => {

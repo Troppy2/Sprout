@@ -1,6 +1,3 @@
-// Phase 2, step 2.5 (GitHub #10). The server process must survive everything except stdin closing.
-// Layer 2 style: spawn the built `dist/index.js` with a private SPROUT_HOME and SPROUT_PIPE.
-// Requires `npm run build` first.
 import type net from "node:net";
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,11 +9,11 @@ import { testPipeEnv } from "../helpers/pipe-env.js";
 import path from "node:path";
 
 let env: { home: string; pipe: string };
+
 let client: Client;
 let transport: StdioClientTransport;
 let stderr = "";
 
-/** A stand-in for the native host + extension: answers every tool with `answer`. */
 interface FakeHost {
   server: net.Server;
   connections: PipeConnection[];
@@ -91,7 +88,7 @@ describe("server stays up", () => {
   });
 
   it("killing the host mid-call gives connection_lost; the next call reconnects", async () => {
-    let host = await startFakeHost(() => {}); // never answers
+    let host = await startFakeHost(() => {});
     const stuck = client.callTool({ name: "ping", arguments: {} });
     await new Promise((r) => setTimeout(r, 200));
     await host.kill();

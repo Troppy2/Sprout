@@ -1,11 +1,3 @@
-/**
- * Native host entry. Chrome starts this process (through the launcher the
- * installer writes) when the extension calls connectNative("com.sprout.host"),
- * and closes its stdin when the extension disconnects or Chrome exits.
- *
- * TRAP: stdout is the Chrome channel. Never console.log in the host; one stray
- * byte corrupts every later frame. Log with console.error.
- */
 import type net from "node:net";
 import { pipePath } from "../paths.js";
 import type { ExtensionFrame } from "../protocol.js";
@@ -19,14 +11,12 @@ function toExtension(frame: ExtensionFrame): void {
 }
 
 process.on("uncaughtException", (error) => console.error("[sprout-host] uncaught:", error));
+
 process.on("unhandledRejection", (error) => console.error("[sprout-host] unhandled rejection:", error));
 
 async function main(): Promise<void> {
   const router = new Router({ toExtension });
-
   let pipe: net.Server;
-  // Listen first, write the file second: if another host owns the pipe, its
-  // secret file must stay intact.
   const secret = newSecret();
   try {
     pipe = await startPipeServer({
@@ -41,9 +31,7 @@ async function main(): Promise<void> {
     });
     process.exit(1);
   }
-
   writeSessionSecret(secret);
-
   const reader = new FrameReader();
   process.stdin.on("data", (chunk: Buffer) => {
     for (const frame of reader.push(chunk)) router.fromExtension(frame);
