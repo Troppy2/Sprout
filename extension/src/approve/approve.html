@@ -8,12 +8,12 @@
   </head>
   <body>
     <main>
-      <h1>Sprout needs permission</h1>
-      <p class="lead">An AI agent wants to <strong id="need">look at</strong></p>
+      <h1 id="title">Sprout needs permission</h1>
+      <p id="lead" class="lead">An AI agent wants to <strong id="need">look at</strong></p>
       <p id="origin" class="origin">(origin)</p>
       <p id="detail" class="detail" hidden></p>
 
-      <ul class="tiers">
+      <ul id="tiers" class="tiers">
         <li><strong>Look</strong>: screenshots and reading the page.</li>
         <li><strong>Act</strong>: click, type and scroll. Sending, buying, deleting and submitting still ask you each time.</li>
       </ul>
@@ -25,7 +25,7 @@
         <button id="allow-once" type="button" hidden>Allow once</button>
       </div>
 
-      <p class="hint">You can revoke this any time in the Sprout popup.</p>
+      <p id="hint" class="hint">You can revoke this any time on the Sprout dashboard.</p>
     </main>
     <script src="approve.js" type="module"></script>
   </body>

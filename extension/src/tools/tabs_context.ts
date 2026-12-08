@@ -1,6 +1,8 @@
 import { DEFAULT_CONTEXT, listAgentTabs, type TabInfo, type ToolContext } from "../lib/group";
+import { neutralize } from "../security/untrusted";
 
-/** Lists only tabs inside the caller's own group (INV-2, #7). */
+/** Lists only tabs inside the Sprout group (INV-2). Titles are page data: neutralized. */
 export async function tabsContext(_args?: unknown, ctx: ToolContext = DEFAULT_CONTEXT): Promise<TabInfo[]> {
-  return listAgentTabs(ctx.agentKey);
+  const tabs = await listAgentTabs(ctx.agentKey);
+  return tabs.map((tab) => ({ ...tab, title: neutralize(tab.title) }));
 }

@@ -101,7 +101,7 @@ button:disabled {
   color: var(--danger);
 }
 
-/* Sites list (phase 3 grants) and halt banner (phase 4). */
+/* Sites list and halt banner. */
 h2 {
   margin: 16px 0 6px;
   font-size: 13px;

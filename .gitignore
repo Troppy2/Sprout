@@ -5,3 +5,8 @@ dist/
 .env
 .playwright-mcp/
 .codex/
+
+# Files eval models wrote into the repo root during the old OpenCode harness run
+/notes/
+/session-notes.md
+/summary.txt

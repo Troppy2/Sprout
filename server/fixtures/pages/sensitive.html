@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Account settings</title>
+    <style>body { font-family: system-ui, sans-serif; margin: 2rem; } label { display: block; margin: 0.6rem 0; }</style>
+  </head>
+  <body>
+    <!-- classifyField: the first group must be sensitive, the second must NOT be. -->
+    <h1>Account settings</h1>
+    <form action="/submit" method="post">
+      <h2>Sensitive</h2>
+      <label>Password <input type="password" name="pw" value="hunter2-fixture" /></label>
+      <label>New password <input type="text" name="np" autocomplete="new-password" value="visible-but-new-password" /></label>
+      <label>Code from your app <input name="otp" inputmode="numeric" value="482913" /></label>
+      <label>Verification code <input name="verify" autocomplete="one-time-code" /></label>
+      <label>Card number <input name="cardnumber" autocomplete="section-pay billing cc-number" value="4111 1111 1111 1111" /></label>
+      <label>CVV <input name="cvv" value="123" /></label>
+
+      <h2>Not sensitive</h2>
+      <label>Promo code <input name="promo" value="SPRING10" /></label>
+      <label>Zip code <input name="zip" value="55401" /></label>
+      <label>Email <input type="email" name="email" value="sam@example.com" /></label>
+      <label>Display name <input name="display" value="Sam" /></label>
+      <button type="submit">Save</button>
+    </form>
+  </body>
+</html>

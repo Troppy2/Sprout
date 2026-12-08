@@ -16,6 +16,7 @@
  * always answers it. A paused request nobody answers would hang the tab.
  */
 import { isAllowedUrl, isPrivateHostname } from "../lib/url";
+import { originKey, TIER_RANK, tierFor } from "../policy/grants";
 
 type Params = Record<string, any>;
 
@@ -46,6 +47,20 @@ const blocks = new Map<number, string>();
 const pending = new Map<number, Promise<void>>();
 /** Main frame id per tab, to tell a top-level navigation from an iframe one. */
 const mainFrames = new Map<number, string>();
+/**
+ * The origin the agent's current navigation was gated for, per tab. A main-frame
+ * load anywhere else (a redirect hop, or the page sending itself away) needs a
+ * look grant on that origin, or it is stopped before the request is sent.
+ */
+const expected = new Map<number, string>();
+
+/** loadUrl and back/forward call this after the gate approved `url`. */
+export function expectOrigin(tabId: number, url: string): void {
+  const origin = originKey(url);
+  if (origin) expected.set(tabId, origin);
+  else expected.delete(tabId);
+}
+
 /** Downloads attached pages announced, for lib/downloads.ts. */
 const announcedDownloads: Array<{ tabId: number; url: string; at: number }> = [];
 
@@ -106,6 +121,14 @@ export function isDownloadResponse(status: number, headers: Array<{ name: string
   return !RENDERABLE.some((pattern) => pattern.test(type));
 }
 
+async function mayLook(origin: string): Promise<boolean> {
+  try {
+    return TIER_RANK[await tierFor(origin)] >= TIER_RANK.look;
+  } catch {
+    return false; // a grants read error never lets a load through
+  }
+}
+
 async function onRequestPaused(tabId: number, params: Params): Promise<void> {
   const url: string = params.request?.url ?? "";
   const atResponse = params.responseStatusCode !== undefined || params.responseErrorReason !== undefined;
@@ -113,6 +136,16 @@ async function onRequestPaused(tabId: number, params: Params): Promise<void> {
   if (!atResponse) {
     if (!isAllowedUrl(url, { allowPrivateHosts: await readAllowPrivateHosts() })) {
       block(tabId, `Blocked a load of ${url}: Sprout does not open that address (it may have been a redirect or an iframe).`);
+      await cdp(tabId, "Fetch.failRequest", { requestId: params.requestId, errorReason: "BlockedByClient" });
+      return;
+    }
+    const origin = originKey(url);
+    const mainFrame = !params.frameId || !mainFrames.has(tabId) || params.frameId === mainFrames.get(tabId);
+    if (mainFrame && origin && origin !== expected.get(tabId) && !(await mayLook(origin))) {
+      block(
+        tabId,
+        `Stopped the tab moving to ${origin} (a redirect, or the page sent itself there): the user has not allowed Sprout to look at it. Call navigate with that URL to ask the user.`,
+      );
       await cdp(tabId, "Fetch.failRequest", { requestId: params.requestId, errorReason: "BlockedByClient" });
       return;
     }
@@ -239,4 +272,5 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   blocks.delete(tabId);
   pending.delete(tabId);
   mainFrames.delete(tabId);
+  expected.delete(tabId);
 });

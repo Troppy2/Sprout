@@ -14,4 +14,14 @@
   --border: var(--green-light-mid);
   --danger: #8a3b2e;
   --radius: 8px;
+
+  /* Dashboard additions (2026-11-15). */
+  --paper: #f6faef;
+  --green-deep: #4f5f3a;
+  --danger-soft: #f6e3de;
+  --caution: #7a5a12;
+  --caution-soft: #f5ecd3;
+  --offline: #e8ebe3;
+  --font-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Barlow", system-ui, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }

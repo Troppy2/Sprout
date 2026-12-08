@@ -1,4 +1,3 @@
-// Phase 2, steps 2.6, 2.7, 2.9: the worker talks to the native host only.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeChrome } from "../helpers/fake-chrome";
 import { freshChrome } from "../helpers/setup";
@@ -69,7 +68,6 @@ describe("worker transport", () => {
   });
 });
 
-/** A runtime.Port the way the worker's onConnect sees it. */
 function dashboardPort(sender: chrome.runtime.MessageSender = { id: "fakeextensionidfakeextensionidab", url: "chrome-extension://x/dashboard/dashboard.html" }) {
   const posted: unknown[] = [];
   const disconnectListeners: Array<() => void> = [];

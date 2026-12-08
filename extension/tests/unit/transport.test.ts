@@ -1,11 +1,12 @@
-// Phase 2, step 2.6. Drive chrome.nativePorts[0] from tests/helpers/fake-chrome.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeChrome } from "../helpers/fake-chrome";
 import { freshChrome } from "../helpers/setup";
 import type { AgentInfo, TransportHandlers } from "../../src/transport";
 
 let fake: FakeChrome;
+
 let transport: typeof import("../../src/transport");
+
 let handlers: TransportHandlers & {
   onTool: ReturnType<typeof vi.fn>;
   onStatus: ReturnType<typeof vi.fn>;
@@ -20,7 +21,6 @@ const joined = (clientId: number, client = "opencode") => ({
   serverVersion: "0.1.0",
 });
 
-/** Lets pending promise callbacks run; setTimeout is faked in this file. */
 const flush = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 };
@@ -63,7 +63,6 @@ describe("transport", () => {
     port().emitMessage({ type: "client-left", clientId: 1 });
     expect(transport.listAgents().map((a) => a.clientId)).toEqual([2, 3]);
 
-    // A new opencode takes the freed slot, so it adopts that group (2.8).
     port().emitMessage(joined(4));
     expect(transport.listAgents().find((a) => a.clientId === 4)?.agentKey).toBe("opencode#1");
   });
@@ -118,12 +117,27 @@ describe("transport", () => {
     expect(fake.chrome.nativePorts).toHaveLength(3);
   });
 
-  it("'host not found' retries on the slow 60 s schedule", () => {
+  it("backoff resets once a connection stays up 5 s (BB-051)", () => {
+    transport.startTransport(handlers);
+    port().hostExit();
+    vi.advanceTimersByTime(1_000);
+    port(1).hostExit();
+    vi.advanceTimersByTime(2_000);
+    expect(fake.chrome.nativePorts).toHaveLength(3);
+
+    // third connection is healthy for 5 s, then drops: retry is fast again
+    vi.advanceTimersByTime(5_000);
+    port(2).hostExit();
+    vi.advanceTimersByTime(1_000);
+    expect(fake.chrome.nativePorts).toHaveLength(4);
+  });
+
+  it("'host not found' retries every 10 s (BB-050: 60 s outlived the worker)", () => {
     transport.startTransport(handlers);
     port().hostExit("Specified native messaging host not found.");
     expect(transport.lastTransportError()).toContain("not found");
 
-    vi.advanceTimersByTime(59_999);
+    vi.advanceTimersByTime(9_999);
     expect(fake.chrome.nativePorts).toHaveLength(1);
     vi.advanceTimersByTime(1);
     expect(fake.chrome.nativePorts).toHaveLength(2);

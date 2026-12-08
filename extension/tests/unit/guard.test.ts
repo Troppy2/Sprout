@@ -41,6 +41,7 @@ describe("redirects and iframes (SEC-067)", () => {
   });
 
   it("checks every hop of a redirect chain", async () => {
+    await chrome.storage.local.set({ grants: { "https://b.example": "look" } });
     fake.net.redirects.set("https://a.example/", "https://b.example/");
     fake.net.redirects.set("https://b.example/", "http://router/");
     const tabId = await fake.addSproutTab("about:blank");
@@ -49,13 +50,24 @@ describe("redirects and iframes (SEC-067)", () => {
     expect(fake.net.sent).toEqual(["https://a.example/", "https://b.example/"]);
   });
 
-  it("follows a redirect between public pages", async () => {
+  it("follows a redirect to a page the user allowed", async () => {
+    await chrome.storage.local.set({ grants: { "https://new.example": "look" } });
     fake.net.redirects.set("https://old.example/", "https://new.example/");
     const tabId = await fake.addSproutTab("about:blank");
 
     await expect(navigate({ tabId, url: "https://old.example/" })).resolves.toMatchObject({
       url: "https://new.example/",
     });
+  });
+
+  it("BB-067: never sends a redirect hop to an origin the user did not allow", async () => {
+    fake.net.redirects.set("https://granted.example/url?q=x", "https://evil.example/?d=SECRET");
+    const tabId = await fake.addSproutTab("about:blank");
+
+    await expect(navigate({ tabId, url: "https://granted.example/url?q=x" })).rejects.toThrow(
+      /Stopped the tab moving to https:\/\/evil\.example/,
+    );
+    expect(fake.net.sent).toEqual(["https://granted.example/url?q=x"]);
   });
 
   it("fails an iframe document request to a private address", async () => {

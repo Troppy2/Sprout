@@ -8,5 +8,6 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     environment: "node",
     testTimeout: 10000,
+    setupFiles: ["tests/helpers/test-env.ts"],
   },
 });

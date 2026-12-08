@@ -29,7 +29,8 @@ function fakeEvent(): FakeEvent {
   };
 }
 
-function fakeStorageArea() {
+/** Like Chrome, set/remove fire storage.onChanged with the area name. */
+function fakeStorageArea(area: string, onChanged: FakeEvent) {
   const data = new Map<string, unknown>();
   return {
     data,
@@ -40,13 +41,62 @@ function fakeStorageArea() {
       return out;
     }),
     set: vi.fn(async (items: Record<string, unknown>) => {
-      for (const [key, value] of Object.entries(items)) data.set(key, value);
+      const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
+      for (const [key, value] of Object.entries(items)) {
+        changes[key] = { oldValue: data.get(key), newValue: value };
+        data.set(key, value);
+      }
+      onChanged.emit(changes, area);
     }),
     remove: vi.fn(async (keys: string | string[]) => {
-      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+      const changes: Record<string, { oldValue?: unknown }> = {};
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        if (data.has(key)) changes[key] = { oldValue: data.get(key) };
+        data.delete(key);
+      }
+      if (Object.keys(changes).length) onChanged.emit(changes, area);
     }),
     setAccessLevel: vi.fn(async () => {}),
   };
+}
+
+export interface FakeNativePort {
+  name: string;
+  posted: unknown[];
+  connected: boolean;
+  onMessage: FakeEvent;
+  onDisconnect: FakeEvent;
+  postMessage: (message: unknown) => void;
+  disconnect: () => void;
+  /** The host sends a frame to the extension. */
+  emitMessage: (message: unknown) => void;
+  /** The host exits. Sets runtime.lastError for the duration of onDisconnect, like Chrome. */
+  hostExit: (errorMessage?: string) => void;
+}
+
+function fakeNativePort(name: string, runtime: { lastError: { message: string } | undefined }): FakeNativePort {
+  const port: FakeNativePort = {
+    name,
+    posted: [],
+    connected: true,
+    onMessage: fakeEvent(),
+    onDisconnect: fakeEvent(),
+    postMessage: (message) => {
+      if (!port.connected) throw new Error("Attempting to use a disconnected port object");
+      port.posted.push(message);
+    },
+    disconnect: () => {
+      port.connected = false;
+    },
+    emitMessage: (message) => port.onMessage.emit(message, port),
+    hostExit: (errorMessage = "Native host has exited.") => {
+      port.connected = false;
+      runtime.lastError = { message: errorMessage };
+      port.onDisconnect.emit(port);
+      runtime.lastError = undefined;
+    },
+  };
+  return port;
 }
 
 export interface FakeTab {
@@ -89,6 +139,9 @@ export function createFakeChrome() {
 
   const onUpdated = fakeEvent();
   const onRemoved = fakeEvent();
+  const storageOnChanged = fakeEvent();
+  /** method -> handler, consulted before the built-in CDP cases. */
+  const cdp = new Map<string, (tabId: number, params: Record<string, any>) => unknown>();
   const onEvent = fakeEvent();
   const onDetach = fakeEvent();
 
@@ -180,13 +233,42 @@ export function createFakeChrome() {
     return { frameId: "main", errorText: "net::ERR_TOO_MANY_REDIRECTS" };
   }
 
+  // Native messaging (phase 2). Each connectNative call records a port the test
+  // can drive: `port.emitMessage(frame)` plays the host, `port.posted` holds what
+  // the extension sent, `port.hostExit(error?)` plays the host dying.
+  const nativePorts: FakeNativePort[] = [];
+  let nextWindowId = 1;
+  const openWindows = new Map<number, string>();
+  const windowsOnRemoved = fakeEvent();
+  const runtimeApi = {
+    id: "fakeextensionidfakeextensionidab",
+    lastError: undefined as { message: string } | undefined,
+    onMessage: fakeEvent(),
+    onStartup: fakeEvent(),
+    onInstalled: fakeEvent(),
+    onConnect: fakeEvent(),
+    sendMessage: vi.fn(async () => undefined),
+    connectNative: vi.fn((application: string) => {
+      const port = fakeNativePort(application, runtimeApi);
+      nativePorts.push(port);
+      return port;
+    }),
+  };
+
   const chromeApi = {
-    runtime: {
-      id: "fakeextensionidfakeextensionidab",
-      onMessage: fakeEvent(),
-      onStartup: fakeEvent(),
-      onInstalled: fakeEvent(),
-      sendMessage: vi.fn(async () => undefined),
+    runtime: runtimeApi,
+    nativePorts,
+    windows: {
+      create: vi.fn(async (info: { url?: string }) => {
+        const id = nextWindowId++;
+        openWindows.set(id, info.url ?? "");
+        return { id };
+      }),
+      remove: vi.fn(async (id: number) => {
+        openWindows.delete(id);
+        windowsOnRemoved.emit(id);
+      }),
+      onRemoved: windowsOnRemoved,
     },
     alarms: {
       create: vi.fn(async () => {}),
@@ -194,9 +276,9 @@ export function createFakeChrome() {
       onAlarm: fakeEvent(),
     },
     storage: {
-      local: fakeStorageArea(),
-      session: fakeStorageArea(),
-      onChanged: fakeEvent(),
+      local: fakeStorageArea("local", storageOnChanged),
+      session: fakeStorageArea("session", storageOnChanged),
+      onChanged: storageOnChanged,
     },
     downloads: {
       onDeterminingFilename: fakeEvent(),
@@ -276,10 +358,14 @@ export function createFakeChrome() {
         const tab = requireTab(tabId);
 
         if (hang.has(method)) return new Promise(() => {});
+        // Per-test CDP answers (read_page tests supply the AX tree and DOM snapshot).
+        const custom = cdp.get(method);
+        if (custom) return custom(tabId, params);
 
         switch (method) {
           case "Page.enable":
           case "Network.enable":
+          case "Accessibility.enable":
           case "Page.stopLoading":
             return {};
           case "Fetch.enable":
@@ -352,7 +438,7 @@ export function createFakeChrome() {
     tab.history.push(url);
   }
 
-  return { chrome: chromeApi, tabs, groups, attached, fetchEnabled, net, hang, layout, addSproutTab, moveTabSilently };
+  return { chrome: chromeApi, cdp, openWindows, tabs, groups, attached, fetchEnabled, net, hang, layout, addSproutTab, moveTabSilently };
 }
 
 export type FakeChrome = ReturnType<typeof createFakeChrome>;

@@ -14,7 +14,7 @@
  * Known gap: a download with neither, from a detached Sprout tab, gets through.
  */
 import { tabThatAnnounced } from "../cdp/guard";
-import { listSproutTabs } from "./group";
+import { listAllSproutTabs } from "./group";
 
 function withoutFragment(url: string): string {
   const hash = url.indexOf("#");
@@ -28,7 +28,7 @@ export async function sproutTabForDownload(item: chrome.downloads.DownloadItem):
 
   if (!item.referrer) return undefined;
   const referrer = withoutFragment(item.referrer);
-  const tabs = await listSproutTabs();
+  const tabs = await listAllSproutTabs();
   return tabs.find((tab) => tab.url !== "" && withoutFragment(tab.url) === referrer)?.tabId;
 }
 
