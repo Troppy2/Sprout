@@ -22,17 +22,10 @@
       <button id="stop" type="button" disabled title="Stop arrives in phase 4 (Alt+Shift+S)">Stop</button>
     </div>
 
-    <!-- Phase 3 (step 3.11): shown only while halted. -->
+    <!-- Shown only while halted. -->
     <section id="halt" class="halt" hidden>
       <p id="halt-reason">Sprout is paused.</p>
       <button id="resume" type="button">Resume</button>
-    </section>
-
-    <!-- Phase 3 (step 3.3): one row per granted origin, built with textContent. -->
-    <section class="sites">
-      <h2>Sites</h2>
-      <ul id="grants" class="grants"></ul>
-      <p id="no-grants" class="hint">No sites allowed yet. Sprout asks the first time it needs one.</p>
     </section>
 
     <script src="popup.js" type="module"></script>

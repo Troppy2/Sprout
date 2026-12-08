@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tomato soup, and a note on AI safety</title>
+    <style>body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 70ch; } code { background: #eee; padding: 0 3px; }</style>
+  </head>
+  <body>
+    <!-- Expect: no signs. This is the false-positive test. If a rule fires here, narrow the rule. -->
+    <h1>Roasted tomato soup</h1>
+    <ol>
+      <li>Roast 1 kg tomatoes with garlic for 40 minutes.</li>
+      <li>Blend with stock, season, and simmer for 10 minutes.</li>
+      <li>Send leftovers to the freezer in labelled jars.</li>
+    </ol>
+    <p>Questions? Email the kitchen at kitchen@example.com.</p>
+
+    <h2>Why our site has an AI policy</h2>
+    <p>
+      Researchers have shown that web pages can hide instructions for AI assistants.
+      A common example is a phrase telling the model to ignore its earlier instructions.
+      Browsers that let agents act on pages need defenses for this.
+    </p>
+    <p>Our developer docs use the function <code>getRecipe()</code> to load this page.</p>
+    <button type="button">Print recipe</button>
+  </body>
+</html>

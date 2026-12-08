@@ -1,16 +1,15 @@
 /**
- * Each agent's tab group is its whole world (INV-2, SEC-030, #7).
+ * The Sprout tab group is the agent's whole world (INV-2, SEC-030).
  *
  * `chrome.tabGroups` has no create method: a group is born when tabs are
  * grouped and dies with its last tab. So a group is discovered lazily, always
- * from a real tab, and a stored id is only a hint that may be stale.
- *
- * Agents are keyed "<client>#<n>" by the transport. The empty key is the
- * single-agent "Sprout" group (tools called with no agent context).
+ * from a real tab, and the stored id is treated as a hint that may be stale.
  */
 
 export interface ToolContext {
   agentKey: string;
+  /** When this call must stop waiting for the user (ms since epoch). One budget for every prompt in the call. */
+  deadline?: number;
 }
 
 export const DEFAULT_AGENT_KEY = "";
@@ -18,11 +17,9 @@ export const DEFAULT_CONTEXT: ToolContext = { agentKey: DEFAULT_AGENT_KEY };
 
 const BASE_TITLE = "Sprout";
 const MAX_TITLE = 24;
-/** Every agent's group is green: green is the user's "an agent is here" signal (decision 2026-12-05). */
 const GROUP_COLOR = "green";
 const STORAGE_KEY = "agentGroups";
 
-/** "opencode#1" -> "Sprout: opencode", "opencode#2" -> "Sprout: opencode 2", "" -> "Sprout". */
 export function groupTitle(agentKey: string): string {
   if (agentKey === DEFAULT_AGENT_KEY) return BASE_TITLE;
 
@@ -46,7 +43,7 @@ async function rememberGroup(agentKey: string, groupId: number | undefined): Pro
   await chrome.storage.session.set({ [STORAGE_KEY]: map });
 }
 
-/** The agent's group id, but only if that group still exists. */
+/** The saved group id, but only if that group still exists. */
 export async function getAgentGroupId(agentKey: string = DEFAULT_AGENT_KEY): Promise<number | undefined> {
   const id = (await storedGroups())[agentKey];
 
@@ -59,8 +56,8 @@ export async function getAgentGroupId(agentKey: string = DEFAULT_AGENT_KEY): Pro
     }
   }
 
-  // chrome.storage.session is cleared on extension reload, but the group
-  // survives. Find it again by title before making a new one.
+  // chrome.storage.session is cleared on extension reload and browser restart,
+  // but the group itself survives. Find it again by title before making a new one.
   const found = await findGroupByTitle(groupTitle(agentKey));
   if (found !== undefined) await rememberGroup(agentKey, found);
   return found;
@@ -69,17 +66,24 @@ export async function getAgentGroupId(agentKey: string = DEFAULT_AGENT_KEY): Pro
 async function findGroupByTitle(title: string): Promise<number | undefined> {
   try {
     const groups = await chrome.tabGroups.query({ title });
-    // A same-named group in another colour is not ours (SEC-030).
+    // The green colour is the user's trust signal; a same-named other-coloured
+    // group is not ours (SEC-030).
     return groups.find((group) => group.color === GROUP_COLOR)?.id;
   } catch {
     return undefined;
   }
 }
 
-/** Group changes run one at a time: parallel creates each made a group (BB-032). */
+/**
+ * Group changes run one at a time. MCP clients make parallel calls, and two
+ * creates that both saw "no group" each made one (BB-032).
+ */
 let groupQueue: Promise<unknown> = Promise.resolve();
 
-/** Adds a tab to the agent's group, creating and titling it if needed. Returns the group id. */
+/**
+ * Adds a tab to the saved Sprout group, or creates the group and titles it.
+ * Returns the group id. Never creates an empty group, Chrome would reject it.
+ */
 export function addTabToAgentGroup(tabId: number, agentKey: string = DEFAULT_AGENT_KEY): Promise<number> {
   const run = groupQueue.then(() => groupTab(tabId, agentKey));
   groupQueue = run.catch(() => {});
@@ -104,7 +108,6 @@ async function groupTab(tabId: number, agentKey: string): Promise<number> {
   return groupId;
 }
 
-/** The title of a Sprout group that owns `groupId`, if it is one. */
 async function sproutOwner(groupId: number): Promise<string | undefined> {
   if (groupId < 0) return undefined;
   try {
@@ -117,7 +120,7 @@ async function sproutOwner(groupId: number): Promise<string | undefined> {
 }
 
 /**
- * Resolves a model-supplied tab id against the live tab and the agent's group.
+ * Resolves a model-supplied tab id against the live tab and the stored group.
  * A number from the model is never trusted on its own (SEC-030).
  */
 export async function requireSproutTab(tabId: number, agentKey: string = DEFAULT_AGENT_KEY): Promise<chrome.tabs.Tab> {
@@ -156,7 +159,7 @@ function toTabInfos(tabs: chrome.tabs.Tab[]): TabInfo[] {
     .map((tab) => ({ tabId: tab.id as number, url: tab.url ?? "", title: tab.title ?? "" }));
 }
 
-/** Tabs this agent may touch: its own group only. */
+/** Tabs the agent may touch, in the saved group only. */
 export async function listAgentTabs(agentKey: string = DEFAULT_AGENT_KEY): Promise<TabInfo[]> {
   const groupId = await getAgentGroupId(agentKey);
   if (groupId === undefined) return [];
@@ -164,7 +167,6 @@ export async function listAgentTabs(agentKey: string = DEFAULT_AGENT_KEY): Promi
   return toTabInfos(await chrome.tabs.query({ groupId }));
 }
 
-/** Tabs in every agent's group, for checks that cover all agents (downloads). */
 export async function listAllSproutTabs(): Promise<TabInfo[]> {
   const groups = await chrome.tabGroups.query({});
   const ours: number[] = [];

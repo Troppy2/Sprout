@@ -1,5 +1,5 @@
 import { send } from "../cdp/attach";
-import { requireSproutTab } from "../lib/group";
+import { DEFAULT_CONTEXT, requireSproutTab, type ToolContext } from "../lib/group";
 import { ensureVerified } from "../lib/navigation";
 import { assertPageAttachable } from "../lib/page";
 import { assertUrlAllowed } from "../lib/settings";
@@ -43,7 +43,7 @@ function devicePixelRatio(css: Viewport, device: Viewport | undefined): number {
 }
 
 /** Phase 1 supports `computer {tabId, action:"screenshot"}` only. */
-export async function computer(args: unknown): Promise<ScreenshotResult> {
+export async function computer(args: unknown, ctx: ToolContext = DEFAULT_CONTEXT): Promise<ScreenshotResult> {
   const tabId = requireTabId(args);
   const action = requireString(args, "action");
 
@@ -51,13 +51,15 @@ export async function computer(args: unknown): Promise<ScreenshotResult> {
     throw new Error(`Unsupported computer action "${action}". Phase 1 supports only "screenshot".`);
   }
 
-  const tab = await requireSproutTab(tabId);
+  const tab = await requireSproutTab(tabId, ctx.agentKey);
   assertPageAttachable(tab);
 
-  // A page can redirect itself into a blocked destination after the load event.
-  if (tab.url) await assertUrlAllowed(tab.url);
-  // And it can move while the debugger was detached; load it again under the guard if so.
-  if (tab.url) await ensureVerified(tabId, tab.url);
+  if (tab.url) {
+    // A page can redirect itself into a blocked destination after the load event.
+    await assertUrlAllowed(tab.url);
+    // And it can move while the debugger was detached; load it again under the guard if so.
+    await ensureVerified(tabId, tab.url, ctx.agentKey);
+  }
 
   const metrics = await send<LayoutMetrics>(tabId, "Page.getLayoutMetrics");
   const viewport = metrics.cssVisualViewport ?? metrics.cssLayoutViewport;

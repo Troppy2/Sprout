@@ -3,8 +3,9 @@
  * through `loadAfter`, so every request it causes is checked before it is sent.
  */
 import { send, waitForEvent } from "../cdp/attach";
-import { clearBlock, guardSettled, isVerified, setVerifiedOrigin, takeBlock } from "../cdp/guard";
-import { requireSproutTab, type TabInfo } from "./group";
+import { clearBlock, expectOrigin, guardSettled, isVerified, setVerifiedOrigin, takeBlock } from "../cdp/guard";
+import { neutralize } from "../security/untrusted";
+import { DEFAULT_AGENT_KEY, requireSproutTab, type TabInfo } from "./group";
 import { restrictedPageReason } from "./page";
 import { assertUrlAllowed } from "./settings";
 
@@ -22,18 +23,25 @@ async function assertNotBlocked(tabId: number): Promise<void> {
  * Reads the tab back after a load. Re-checks the guard, the group (the user can
  * drag the tab out while it loads, SEC-030) and the URL policy.
  */
-export async function settle(tabId: number): Promise<TabInfo> {
+export async function settle(tabId: number, agentKey: string = DEFAULT_AGENT_KEY): Promise<TabInfo> {
   await assertNotBlocked(tabId);
 
-  const tab = await requireSproutTab(tabId);
-  if (tab.url) await assertUrlAllowed(tab.url);
-  if (tab.url) await setVerifiedOrigin(tabId, tab.url);
+  const tab = await requireSproutTab(tabId, agentKey);
+  if (tab.url) {
+    await assertUrlAllowed(tab.url);
+    await setVerifiedOrigin(tabId, tab.url);
+  }
 
-  return { tabId, url: tab.url ?? "", title: tab.title ?? "" };
+  // The title is page text shown outside any envelope.
+  return { tabId, url: tab.url ?? "", title: neutralize(tab.title ?? "") };
 }
 
 /** Runs `trigger` and waits for the page load it causes, then reads the tab back. */
-export async function loadAfter(tabId: number, trigger: () => Promise<void>): Promise<TabInfo> {
+export async function loadAfter(
+  tabId: number,
+  trigger: () => Promise<void>,
+  agentKey: string = DEFAULT_AGENT_KEY,
+): Promise<TabInfo> {
   // Attaching turns the guard on. Page events only arrive after Page.enable.
   await send(tabId, "Page.enable");
   clearBlock(tabId);
@@ -50,12 +58,13 @@ export async function loadAfter(tabId: number, trigger: () => Promise<void>): Pr
     waiter.cancel();
   }
 
-  return settle(tabId);
+  return settle(tabId, agentKey);
 }
 
 /** Navigates an attached tab to a URL that has already passed the policy. */
-export function loadUrl(tabId: number, url: string): Promise<TabInfo> {
-  return loadAfter(tabId, async () => {
+export function loadUrl(tabId: number, url: string, agentKey: string = DEFAULT_AGENT_KEY): Promise<TabInfo> {
+  expectOrigin(tabId, url);
+  const trigger = async () => {
     const response = await send<{ errorText?: string; isDownload?: boolean }>(tabId, "Page.navigate", { url });
 
     if (response?.isDownload) {
@@ -66,7 +75,8 @@ export function loadUrl(tabId: number, url: string): Promise<TabInfo> {
     if (response?.errorText) {
       throw new Error(`Chrome refused the navigation: ${response.errorText}`);
     }
-  });
+  };
+  return loadAfter(tabId, trigger, agentKey);
 }
 
 /**
@@ -117,9 +127,14 @@ function blankWithTabsApi(tabId: number): Promise<void> {
 }
 
 /** Navigates any Sprout tab, including one on a restricted page, under the guard. */
-export async function navigateTab(tab: chrome.tabs.Tab, tabId: number, url: string): Promise<TabInfo> {
+export async function navigateTab(
+  tab: chrome.tabs.Tab,
+  tabId: number,
+  url: string,
+  agentKey: string = DEFAULT_AGENT_KEY,
+): Promise<TabInfo> {
   if (restrictedPageReason(tab)) await blankWithTabsApi(tabId);
-  return loadUrl(tabId, url);
+  return loadUrl(tabId, url, agentKey);
 }
 
 /**
@@ -128,11 +143,11 @@ export async function navigateTab(tab: chrome.tabs.Tab, tabId: number, url: stri
  * origin the guard watched it load, load it again under the guard (a GET, not
  * a reload, so no form is resubmitted) before a tool acts on it.
  */
-export async function ensureVerified(tabId: number, url: string): Promise<void> {
+export async function ensureVerified(tabId: number, url: string, agentKey: string = DEFAULT_AGENT_KEY): Promise<void> {
   // Attach first: the guard may already have stopped something since.
   await send(tabId, "Page.enable");
   await assertNotBlocked(tabId);
 
   if (await isVerified(tabId, url)) return;
-  await loadUrl(tabId, url);
+  await loadUrl(tabId, url, agentKey);
 }

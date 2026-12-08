@@ -1,6 +1,10 @@
+import type { HaltState } from "../policy/halt";
+import { RULES } from "../security/scan";
+import type { FlaggedPage } from "../security/scan-cache";
 import type { WorkerState } from "../background-state";
 import { groupTitle } from "../lib/group";
-import type { AgentView, BandState, CheckView } from "./dashboard";
+import type { GrantMap } from "../policy/grants";
+import type { AgentView, BandState, CheckView, SiteView } from "./dashboard";
 
 export interface DashboardView {
   band: { state: BandState; title: string; detail: string };
@@ -14,6 +18,13 @@ export const OFFLINE_BAND: DashboardView["band"] = {
   state: "offline",
   title: "Not connected",
   detail: "Chrome has not started the Sprout host yet. Run any Sprout tool from your agent.",
+};
+
+/** Shown before the worker answers and while the host is starting: not a failure. */
+export const CHECKING_BAND: DashboardView["band"] = {
+  state: "offline",
+  title: "Connecting",
+  detail: "Waiting for the Sprout host. This takes a second.",
 };
 
 function bandFor(connected: boolean, agentCount: number): DashboardView["band"] {
@@ -38,7 +49,7 @@ export function dashboardView(state: WorkerState): DashboardView {
     tabCount: agent.tabCount,
   }));
 
-  const band = bandFor(connected, agents.length);
+  const band = state.status === "connecting" ? CHECKING_BAND : bandFor(connected, agents.length);
 
   const checks: CheckView[] = [
     connected
@@ -58,4 +69,40 @@ export function dashboardView(state: WorkerState): DashboardView {
   }
 
   return { band, agents, checks };
+}
+
+export function sitesFromGrants(grants: GrantMap): SiteView[] {
+  return Object.entries(grants)
+    .filter((entry): entry is [string, "look" | "act"] => entry[1] === "look" || entry[1] === "act")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([origin, tier]) => ({ origin, tier, since: "" }));
+}
+
+/** One Flagged pages row. Reasons come from the rubric, never from page excerpts. */
+export interface FlagRow {
+  key: string;
+  page: string;
+  verdict: string;
+  reasons: string;
+}
+
+export function flagRows(list: FlaggedPage[]): FlagRow[] {
+  return list.map((f) => {
+    const fired = new Set(f.signals.map((s) => s.rule));
+    return {
+      key: f.key,
+      page: f.page,
+      verdict: f.verdict === "dangerous" ? "Dangerous" : f.verdict === "suspicious" ? "Suspicious" : "No signs",
+      reasons: RULES.filter((r) => fired.has(r.id))
+        .map((r) => r.explain)
+        .join(" "),
+    };
+  });
+}
+
+/** The band while halted; null when running. */
+export function pausedBand(halt: HaltState): { state: "paused"; title: string; detail: string } | null {
+  if (!halt.halted) return null;
+  const reason = (halt.reason ?? "Paused").replace(/\.$/, "");
+  return { state: "paused", title: "Sprout is paused", detail: `${reason}. Resume when you are ready.` };
 }
