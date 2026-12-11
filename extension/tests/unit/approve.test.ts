@@ -58,3 +58,32 @@ it("need=scan keeps only well-formed rule ids", () => {
   const p = parseApproval(`?origin=${encodeURIComponent("https://b.example")}&need=scan&key=${key}&rules=override-phrase,<img>,names-tools`);
   expect(p?.rules).toEqual(["override-phrase", "names-tools"]);
 });
+
+describe("parseApproval: one-off confirms (4.6 submit, 4.10 echo, 4.11 login)", () => {
+  const o = encodeURIComponent("https://shop.example");
+  const id = "3f2b8c1e-9a4d-4c6e-8f1a-2b3c4d5e6f70";
+  it.each(["submit", "echo", "login"])("need=%s carries the prompt id", (need) => {
+    const p = parseApproval(`?origin=${o}&need=${need}&id=${id}&detail=Place%20order`);
+    expect(p).toMatchObject({ origin: "https://shop.example", need, id, detail: "Place order" });
+  });
+  it("a confirm without a valid id is rejected (nobody could receive the answer)", () => {
+    expect(parseApproval(`?origin=${o}&need=submit`)).toBeNull();
+    expect(parseApproval(`?origin=${o}&need=echo&id=not-a-uuid`)).toBeNull();
+  });
+});
+
+describe("confirmCopy", () => {
+  it("states each confirm in words the page cannot choose, with detail as data", async () => {
+    const { confirmCopy } = await import("../../src/approve/parse");
+    expect(confirmCopy({ origin: "https://a.example", need: "submit", id: "x", detail: "Buy now" })).toEqual({
+      title: "Confirm a submit",
+      lead: "An AI agent wants to press \"Buy now\" on",
+    });
+    expect(confirmCopy({ origin: "https://a.example", need: "echo", id: "x", detail: "evil.example/x" }).lead).toBe(
+      "This text came from https://a.example: \"evil.example/x\". Use it?",
+    );
+    expect(confirmCopy({ origin: "https://a.example", need: "login", id: "x", detail: "sam" }).lead).toBe(
+      "Let agents sign in to https://a.example as sam?",
+    );
+  });
+});

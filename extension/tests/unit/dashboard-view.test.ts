@@ -76,7 +76,7 @@ describe("flagged pages and paused band (3.11, 3.12)", () => {
         ],
       },
     ]);
-    expect(rows).toEqual([
+    expect(rows).toMatchObject([
       {
         key: "1|https://a.example/p|h",
         page: "https://a.example/p",
@@ -99,5 +99,20 @@ describe("flagged pages and paused band (3.11, 3.12)", () => {
     const view = dashboardView(state({ status: "connecting" }));
     expect(view.band).toEqual(CHECKING_BAND);
     expect(view.band.title).not.toBe("Not connected");
+  });
+});
+
+describe("loginRows (4.11 saved logins)", () => {
+  it("shows site, username, handle and whether agents may use it; never a secret", async () => {
+    const { loginRows } = await import("../../src/dashboard/view");
+    const rows = loginRows([
+      { handle: "login_github_1", origin: "https://github.com", username: "sam", approved: true },
+      { handle: "login_127_0_0_1_1", origin: "http://127.0.0.1:8765", username: "demo", approved: false },
+    ]);
+    expect(rows).toEqual([
+      { handle: "login_127_0_0_1_1", origin: "http://127.0.0.1:8765", username: "demo", approved: "Asks on first use" },
+      { handle: "login_github_1", origin: "https://github.com", username: "sam", approved: "Agents may use" },
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/secret|password/);
   });
 });

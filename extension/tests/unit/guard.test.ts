@@ -165,6 +165,10 @@ describe("recheck on return", () => {
     await idleDetach(tabId);
     fake.moveTabSilently(tabId, "https://example.com/inbox/42");
     fake.chrome.debugger.sendCommand.mockClear();
+    // Since 4.9 a screenshot reads the page first (SEC-071), so it needs look and a page.
+    await chrome.storage.local.set({ grants: { "https://example.com": "look" } });
+    const { servePage } = await import("../helpers/fake-page");
+    servePage(fake, [{ tag: "main", role: "main", kids: [{ tag: "a", role: "link", text: "Inbox" }] }], "https://example.com/inbox/42");
 
     await computer({ tabId, action: "screenshot" });
     expect(fake.chrome.debugger.sendCommand).not.toHaveBeenCalledWith({ tabId }, "Page.navigate", expect.anything());

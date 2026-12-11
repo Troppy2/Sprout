@@ -14,10 +14,10 @@ afterEach(() => vi.unstubAllGlobals());
 const port = () => fake.chrome.nativePorts[0];
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Like Chrome: every onMessage listener sees the message; the one that answers resolves it. */
 function popupMessage(message: unknown): Promise<unknown> {
-  const [listener] = fake.chrome.runtime.onMessage.listeners;
   return new Promise((resolve) => {
-    listener(message, { id: fake.chrome.runtime.id }, resolve);
+    for (const listener of fake.chrome.runtime.onMessage.listeners) listener(message, { id: fake.chrome.runtime.id }, resolve);
   });
 }
 

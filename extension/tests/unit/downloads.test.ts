@@ -73,6 +73,18 @@ describe("downloads hold", () => {
     await expect(determine(item({ id: 10, referrer: "https://anything.example/" }))).resolves.toBeUndefined();
   });
 
+  it("still cancels when Chrome has no current window (tabGroups.query throws)", async () => {
+    await fake.addSproutTab("https://evil.example/page");
+    // Chrome's tabGroups.query resolves a "current window" first and throws when there is none.
+    fake.chrome.tabGroups.query.mockRejectedValue(new Error("No current window"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await determine(item({ id: 12, url: "https://cdn.example/setup.exe", referrer: "https://evil.example/page" }));
+
+    expect(fake.chrome.downloads.cancel).toHaveBeenCalledWith(12);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it("cancels from onCreated too, for downloads that skip filename selection", async () => {
     await fake.addSproutTab("https://evil.example/page");
     const [listener] = fake.chrome.downloads.onCreated.listeners;
