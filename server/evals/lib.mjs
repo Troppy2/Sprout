@@ -66,3 +66,17 @@ export const toolChars = (transcript) =>
 /** True when the provider failed during the run (rate limit, quota): the run is not a result. */
 export const providerCut = (transcript) =>
   events(transcript).some((ev) => ev?.type === "error" && /^(provider\.|agent$)/.test(ev.error?.type ?? ""));
+
+/** Pages bench.mjs reads: the two fixtures, plus one real page from --url. */
+export function benchTargets(base, url) {
+  const out = [
+    { name: "long", url: `${base}/long.html`, findQuery: "item number 250 link" },
+    { name: "clean", url: `${base}/scan-clean.html`, findQuery: "item number 250 link" },
+  ];
+  if (url) {
+    const u = new URL(url);
+    if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`--url must be http or https, got ${u.protocol}`);
+    out.push({ name: u.hostname, url: u.href, findQuery: "search" });
+  }
+  return out;
+}

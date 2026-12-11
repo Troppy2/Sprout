@@ -29,6 +29,18 @@ describe("mcp server", () => {
     expect(client.getInstructions()).toContain("Sprout");
   });
 
+  it("tells agents to click through a site instead of guessing URLs (BB-075)", async () => {
+    const text = client.getInstructions() ?? "";
+    expect(text).toMatch(/never guess/i);
+    expect(text).toMatch(/click/i);
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === "navigate")?.description).toMatch(/do not guess/i);
+  });
+
+  it("tells agents a resize makes old screenshot coordinates stale (BB-074)", () => {
+    expect(client.getInstructions()).toMatch(/resiz/i);
+  });
+
   it("lists the phase 1 tools", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name);
@@ -80,7 +92,23 @@ describe("input validation reaches the model as a clear error (SEC-031)", () => 
     expect(JSON.stringify(result.content)).toContain("Blocked URL");
   });
 
-  it("rejects a computer action that does not exist yet", async () => {
+  it("lists the phase 4 tools and teaches the password rule", async () => {
+    const { tools } = await client.listTools();
+    const names = tools.map((tool) => tool.name);
+    for (const expected of ["fill_credential", "wait_for"]) expect(names).toContain(expected);
+    const computer = tools.find((t) => t.name === "computer");
+    expect(JSON.stringify(computer?.inputSchema)).toContain("left_click");
+    expect(client.getInstructions()).toMatch(/fill_credential/);
+    expect(client.getInstructions()).toMatch(/wait_for/);
+  });
+
+  it("a valid click reaches the pipe (no schema refusal)", async () => {
+    const result = await client.callTool({ name: "computer", arguments: { tabId: 0, action: "left_click", ref: "ref_1" } });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).not.toMatch(/Input validation/i);
+  });
+
+  it("rejects a click with neither ref nor coordinate", async () => {
     const result = await client.callTool({
       name: "computer",
       arguments: { tabId: 0, action: "left_click" },

@@ -1,6 +1,7 @@
 // Performance numbers for Sprout through the real stack:
 // MCP stdio -> server -> named pipe -> native host -> Chrome extension -> CDP, and back.
-//   node evals/bench.mjs [--base http://127.0.0.1:8788] [--n 200]
+//   node evals/bench.mjs [--base http://127.0.0.1:8788] [--n 200] [--url https://real.site/page]
+// --url also measures one real page (look must be granted on its origin first).
 // Needs the same setup as the evals (extension loaded, look granted on the fixture origin).
 // Run it alone: a running eval batch shares the extension and skews the numbers.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -8,7 +9,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resultText } from "./lib.mjs";
+import { resultText, benchTargets } from "./lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -17,6 +18,7 @@ const arg = (name, fallback) => {
 };
 const base = arg("base", "http://127.0.0.1:8788");
 const n = Number(arg("n", "200"));
+const targets = benchTargets(base, arg("url", ""));
 
 const client = new Client({ name: "sprout-bench", version: "1.0.0" });
 await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, "..", "dist", "index.js")], stderr: "ignore" }));
@@ -56,8 +58,8 @@ for (const conc of [1, 10, 50]) {
 }
 
 // 3. Reading a page: first read (scan runs) vs later reads (scan cached), and size.
-async function page(file) {
-  const opened = await call("tabs_create", { url: `${base}/${file}` });
+async function page({ url, findQuery }) {
+  const opened = await call("tabs_create", { url });
   const tabId = Number(/tab (\d+)/.exec(opened)[1]);
   const [cold, map] = await timed(() => call("read_page", { tabId }));
   const warm = [];
@@ -77,7 +79,7 @@ async function page(file) {
   }
   const [textMs, text] = await timed(() => call("get_page_text", { tabId }));
   const finds = [];
-  for (let i = 0; i < 20; i++) finds.push((await timed(() => call("find", { tabId, query: "item number 250 link" })))[0]);
+  for (let i = 0; i < 20; i++) finds.push((await timed(() => call("find", { tabId, query: findQuery })))[0]);
   return {
     firstReadMs: +cold.toFixed(1),
     cachedReadMs: stats(warm),
@@ -89,8 +91,7 @@ async function page(file) {
     mapVsAllRegions: `${(100 * (1 - map.length / full)).toFixed(1)}% smaller`,
   };
 }
-out.long = await page("long.html");
-out.clean = await page("scan-clean.html");
+for (const t of targets) out[t.name] = await page(t);
 
 await client.close();
 const dir = join(here, "results", "bench");
