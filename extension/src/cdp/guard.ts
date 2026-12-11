@@ -42,7 +42,7 @@ const SESSION_KEY = "verifiedOrigins";
 const DOWNLOAD_MEMORY_MS = 60_000;
 
 /** Why the last load in a tab was stopped, until a tool call reports it. */
-const blocks = new Map<number, string>();
+const blocks = new Map<number, Block>();
 /** Guard decisions still running per tab, so a tool call can wait for them. */
 const pending = new Map<number, Promise<void>>();
 /** Main frame id per tab, to tell a top-level navigation from an iframe one. */
@@ -79,16 +79,27 @@ function cdp(tabId: number, method: string, params: Params = {}): Promise<unknow
   return Promise.resolve(chrome.debugger.sendCommand({ tabId }, method, params)).catch(() => undefined);
 }
 
-function block(tabId: number, reason: string): void {
-  blocks.set(tabId, reason);
+export interface Block {
+  reason: string;
+  /** The URL that was stopped, when there is one. Page-chosen text: show it only inside the envelope. */
+  url?: string;
+}
+
+function block(tabId: number, reason: string, url?: string): void {
+  blocks.set(tabId, { reason, url });
   console.warn(`sprout: tab ${tabId}: ${reason}`);
 }
 
 /** The reason the tab's last load was stopped, cleared once read. */
 export function takeBlock(tabId: number): string | undefined {
-  const reason = blocks.get(tabId);
+  return takeBlockDetail(tabId)?.reason;
+}
+
+/** The last stop with the URL it stopped, cleared once read (BB-077: click reports). */
+export function takeBlockDetail(tabId: number): Block | undefined {
+  const found = blocks.get(tabId);
   blocks.delete(tabId);
-  return reason;
+  return found;
 }
 
 export function clearBlock(tabId: number): void {
@@ -142,9 +153,12 @@ async function onRequestPaused(tabId: number, params: Params): Promise<void> {
     const origin = originKey(url);
     const mainFrame = !params.frameId || !mainFrames.has(tabId) || params.frameId === mainFrames.get(tabId);
     if (mainFrame && origin && origin !== expected.get(tabId) && !(await mayLook(origin))) {
+      // The full URL rides separately (BB-077): it is page-chosen text, so only the
+      // click report shows it, inside the untrusted envelope.
       block(
         tabId,
-        `Stopped the tab moving to ${origin} (a redirect, or the page sent itself there): the user has not allowed Sprout to look at it. Call navigate with that URL to ask the user.`,
+        `Stopped the tab moving to ${origin} (a link, a redirect, or the page sent itself there): the user has not allowed Sprout to look at it. Call navigate with that URL to ask the user.`,
+        url,
       );
       await cdp(tabId, "Fetch.failRequest", { requestId: params.requestId, errorReason: "BlockedByClient" });
       return;

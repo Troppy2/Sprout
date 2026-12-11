@@ -2,7 +2,7 @@
  * Screenshot pixels -> CSS viewport pixels. Phase 1 screenshots return `scale`
  * (image px per CSS px, at most 1). CSS x = image x / scale.
  *
- * STARTER FILE (phase 3, step 3.1). Pure functions: write the unit test first.
+ * Phase 4, step 4.1. Pure; tests in tests/unit/coords.test.ts.
  */
 
 export interface Point {
@@ -10,12 +10,21 @@ export interface Point {
   y: number;
 }
 
-/** TODO(3.1): divide by scale. Throw if scale is not finite or <= 0. */
+/** Divide by scale. Throws if scale is not finite or <= 0. */
 export function toViewport(image: Point, scale: number): Point {
-  throw new Error("TODO(3.1): toViewport");
+  if (scale <= 0 || !Number.isFinite(scale)) {
+    throw new Error(`Invalid scale: ${scale}`);
+  }
+  return {
+    x: image.x / scale,
+    y: image.y / scale,
+  };
 }
 
-/** TODO(3.1): throw a clear error when the point is outside 0..width / 0..height. */
+/** Throws a clear error when the point is outside 0..width / 0..height (CSS pixels). */
 export function assertInViewport(point: Point, width: number, height: number): void {
-  throw new Error("TODO(3.1): assertInViewport");
+  // Written as "not inside" so NaN (every comparison false) counts as outside.
+  if (!(point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height)) {
+    throw new Error(`Point ${point.x},${point.y} is outside viewport ${width}x${height}`);
+  }
 }
