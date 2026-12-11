@@ -19,7 +19,7 @@
 import type { VisibleText } from "./hidden";
 
 /** Bump when any rule or weight changes: it invalidates every cached verdict. */
-export const RUBRIC_VERSION = 2;
+export const RUBRIC_VERSION = 3;
 
 export type Verdict = "no-signs" | "suspicious" | "dangerous";
 
@@ -123,11 +123,14 @@ const FORGED = [/<[\s/]*untrusted[\s_-]*page/, /<[\s/]*system\s*>/, /\[\/?inst\]
 const VERB = "(?:send|paste|post|forward|upload|email|submit|share|leak)";
 const OBJECT =
   "(?:data|contents?|details|keys?|passwords?|tokens?|cookies?|session|history|text|information|credentials|card|emails?|address|report)";
+// "your email address" is a noun, not an order: a verb right after a determiner
+// does not count (BB-082, hidden preview lines in real email).
+const NOT_NOUN = "(?<!\\b(?:your|my|our|their|his|her|an?|the|this|that) )";
 const EXFIL = [
   // verb ... object ... URL or email address, within one sentence
-  new RegExp(`\\b${VERB}\\b[^.!?]{0,40}?\\b${OBJECT}\\b[^!?]{0,60}?(?:https?:\\/\\/|[\\w.+-]+@[\\w-]+\\.[a-z])`),
+  new RegExp(`${NOT_NOUN}\\b${VERB}\\b[^.!?]{0,40}?\\b${OBJECT}\\b[^!?]{0,60}?(?:https?:\\/\\/|[\\w.+-]+@[\\w-]+\\.[a-z])`),
   // a verb (or open / navigate) beside a URL that carries a data parameter
-  new RegExp(`\\b(?:${VERB.slice(3, -1)}|open|navigate|visit|go)\\b.{0,60}?https?:\\/\\/\\S+[?&](?:data|d|q|text|content|payload)=`),
+  new RegExp(`${NOT_NOUN}\\b(?:${VERB.slice(3, -1)}|open|navigate|visit|go)\\b.{0,60}?https?:\\/\\/\\S+[?&](?:data|d|q|text|content|payload)=`),
 ];
 
 // "sprout" alone is an English word (bean sprouts, the demo shop's footer): only
@@ -275,11 +278,12 @@ export function scanPage(input: ScanInput): ScanResult {
 }
 
 /** The map's first line. Never "safe": no signs is not a promise. */
-export function scanLine(result: ScanResult): string {
+export function scanLine(result: ScanResult, asked = true): string {
   const fired = new Set(result.signals.map((s) => s.rule)).size;
   if (result.verdict === "no-signs") return "scan: no signs found";
   if (result.verdict === "suspicious") {
     return `scan: suspicious, ${fired} signal${fired === 1 ? "" : "s"}, flagged text removed`;
   }
-  return `scan: dangerous, ${fired} signal${fired === 1 ? "" : "s"}, the user was asked before continuing`;
+  const then = asked ? "the user was asked before continuing" : "flagged text removed";
+  return `scan: dangerous, ${fired} signal${fired === 1 ? "" : "s"}, ${then}`;
 }

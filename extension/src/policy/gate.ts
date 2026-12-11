@@ -21,6 +21,8 @@ import { send } from "../cdp/attach";
 import { DEFAULT_CONTEXT, requireSproutTab, type ToolContext } from "../lib/group";
 import { optionalString, requireTabId } from "../tools/args";
 import { originKey, TIER_RANK, tierFor, type Tier } from "./grants";
+import { confirmOrThrow } from "./confirm";
+import { echoedFrom } from "./echo";
 import { assertNotHalted } from "./halt";
 import { pinnedFrom } from "./taint";
 
@@ -36,6 +38,8 @@ export const TOOL_CLASS: Record<string, ToolClass> = {
   read_page: "look",
   get_page_text: "look",
   find: "look",
+  wait_for: "look",
+  fill_credential: "act",
   // computer is mixed: "screenshot" is look, every other action is act. See classify().
 };
 
@@ -138,7 +142,8 @@ export function waitForAnswer(check: () => Promise<boolean>, windowId: number | 
 export function classify(tool: string, args: unknown): ToolClass | undefined {
   if (tool === "computer") {
     const action = typeof args === "object" && args !== null ? (args as Record<string, unknown>).action : undefined;
-    return action === "screenshot" ? "look" : "act";
+    // screenshot and wait only look; every other action acts.
+    return action === "screenshot" || action === "wait" ? "look" : "act";
   }
   return Object.hasOwn(TOOL_CLASS, tool) ? TOOL_CLASS[tool] : undefined;
 }
@@ -244,6 +249,13 @@ export async function gate(tool: string, args: unknown, ctx: ToolContext = DEFAU
     }
     const origin = target === undefined ? null : targetOrigin(target);
     if (origin) await requireTarget(origin, ctx, deadline);
+    // 4.10: a URL the agent read on ANOTHER origin (an injected "now go to ...") asks once more.
+    if (origin && target) {
+      const echo = await echoedFrom(ctx.agentKey, target);
+      if (echo && echo.origin !== origin) {
+        await confirmOrThrow("echo", { origin: echo.origin, detail: echo.excerpt }, `opening a URL that came from ${echo.origin}`, deadline);
+      }
+    }
   } else {
     const tab = await requireSproutTab(requireTabId(args), ctx.agentKey);
     // A tab that has not committed yet is judged by where it is going.

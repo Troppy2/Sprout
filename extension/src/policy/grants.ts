@@ -6,6 +6,8 @@
  * chrome.storage.local so they survive worker restarts and browser restarts.
  */
 
+import { readAutoMode } from "../lib/settings";
+
 /** "none" is never stored; a missing entry means none.*/
 export type Tier = "none" | "look" | "act";
 
@@ -56,6 +58,8 @@ export async function readGrants(): Promise<GrantMap> {
 
 /** The tier for one origin, "none" if missing. */
 export async function tierFor(origin: string): Promise<Tier> {
+  // Auto mode: allowed everywhere, nothing stored, so turning it off asks again.
+  if (await readAutoMode()) return "act";
   return (await readGrants())[origin] || "none";
 }
 

@@ -72,8 +72,11 @@ export async function putCached(key: string, result: ScanResult): Promise<void> 
   const flagged = result.verdict !== "no-signs";
   const [area, name] = flagged ? [chrome.storage.local, LOCAL_KEY] : [chrome.storage.session, SESSION_KEY];
   const store = await readStore(area, name);
+  // Old-rubric entries are never read again; drop them and whatever they held.
+  for (const [k, entry] of Object.entries(store)) if (!valid(entry)) delete store[k];
   delete store[key];
-  store[key] = { result, at: Date.now() };
+  // Rules and node ids only: the matched snippets are page text (BB-082).
+  store[key] = { result: { ...result, signals: result.signals.map((s) => ({ ...s, excerpt: "" })) }, at: Date.now() };
   const keys = Object.keys(store);
   for (const old of keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES))) delete store[old];
   await area.set({ [name]: store });
