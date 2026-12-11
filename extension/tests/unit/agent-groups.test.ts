@@ -66,6 +66,15 @@ describe("one tab group per agent", () => {
     expect([...fake.groups.values()].filter((g) => g.title === "Sprout: opencode")).toHaveLength(1);
   });
 
+  it("rediscovery works with no current window (tabGroups.query throws)", async () => {
+    const first = await tabsCreate({}, opencode);
+    await fake.chrome.storage.session.remove("agentGroups");
+    fake.chrome.tabGroups.query.mockRejectedValue(new Error("No current window"));
+    const again = await tabsCreate({}, opencode);
+    expect(again.groupId).toBe(first.groupId);
+    expect([...fake.groups.values()].filter((g) => g.title === "Sprout: opencode")).toHaveLength(1);
+  });
+
   it("names over 24 chars are trimmed", async () => {
     const { groupId } = await tabsCreate({}, { agentKey: "a-very-long-mcp-client-name-indeed#1" });
     expect(titleOf(groupId)!.length).toBeLessThanOrEqual(24);

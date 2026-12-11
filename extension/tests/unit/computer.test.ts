@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FakeChrome } from "../helpers/fake-chrome";
+import { servePage } from "../helpers/fake-page";
 import { freshChrome } from "../helpers/setup";
 
 let fake: FakeChrome;
@@ -7,6 +8,9 @@ let computer: typeof import("../../src/tools/computer").computer;
 
 beforeEach(async () => {
   fake = freshChrome();
+  // Since 4.9 a screenshot reads the page first (SEC-071 and the blur boxes).
+  await chrome.storage.local.set({ grants: { "https://example.com": "look" } });
+  servePage(fake, [{ tag: "main", role: "main", kids: [{ tag: "a", role: "link", text: "Home" }] }], "https://example.com/");
   ({ computer } = await import("../../src/tools/computer"));
 });
 
@@ -22,7 +26,7 @@ describe("computer screenshot", () => {
   it("keeps a small viewport at full size on a normal display", async () => {
     const tabId = await fake.addSproutTab("https://example.com/");
 
-    const shot = await computer({ tabId, action: "screenshot" });
+    const shot = (await computer({ tabId, action: "screenshot" })) as import("../../src/tools/computer").ScreenshotResult;
 
     expect(shot).toMatchObject({ mimeType: "image/jpeg", width: 1000, height: 800, scale: 1 });
     expect(captureClip().scale).toBe(1);
@@ -32,7 +36,7 @@ describe("computer screenshot", () => {
     Object.assign(fake.layout, { cssWidth: 1600, cssHeight: 900, dpr: 1 });
     const tabId = await fake.addSproutTab("https://example.com/");
 
-    const shot = await computer({ tabId, action: "screenshot" });
+    const shot = (await computer({ tabId, action: "screenshot" })) as import("../../src/tools/computer").ScreenshotResult;
 
     expect(shot).toMatchObject({ width: 1280, height: 720, scale: 0.8 });
   });
@@ -43,7 +47,7 @@ describe("computer screenshot", () => {
     Object.assign(fake.layout, { cssWidth: 1600, cssHeight: 900, dpr: 2 });
     const tabId = await fake.addSproutTab("https://example.com/");
 
-    const shot = await computer({ tabId, action: "screenshot" });
+    const shot = (await computer({ tabId, action: "screenshot" })) as import("../../src/tools/computer").ScreenshotResult;
 
     // Real pixels = CSS width x clip.scale x DPR.
     expect(1600 * captureClip().scale * 2).toBe(1280);
@@ -54,7 +58,7 @@ describe("computer screenshot", () => {
     Object.assign(fake.layout, { cssWidth: 800, cssHeight: 600, dpr: 2 });
     const tabId = await fake.addSproutTab("https://example.com/");
 
-    const shot = await computer({ tabId, action: "screenshot" });
+    const shot = (await computer({ tabId, action: "screenshot" })) as import("../../src/tools/computer").ScreenshotResult;
 
     expect(captureClip().scale).toBe(0.5);
     expect(shot).toMatchObject({ width: 800, height: 600, scale: 1 });

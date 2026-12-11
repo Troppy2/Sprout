@@ -106,6 +106,8 @@ export interface FakeTab {
   groupId: number;
   status: "loading" | "complete";
   history: string[];
+  /** Chrome's Memory Saver unloaded it: no page process until it loads again. */
+  discarded?: boolean;
 }
 
 /** Schemes Chrome refuses to attach the debugger to. */
@@ -118,7 +120,7 @@ export function createFakeChrome() {
   /** CDP methods that never answer, to test timeouts. */
   const hang = new Set<string>();
   /** Viewport in CSS pixels plus the device pixel ratio, for screenshots. */
-  const layout = { cssWidth: 1000, cssHeight: 800, dpr: 1 };
+  const layout = { cssWidth: 1000, cssHeight: 800, dpr: 1, scrollX: 0, scrollY: 0 };
   /** The network as the fake sees it. Tests add redirects, DNS answers and response headers. */
   const net = {
     /** url -> Location of a 302 */
@@ -139,6 +141,7 @@ export function createFakeChrome() {
 
   const onUpdated = fakeEvent();
   const onRemoved = fakeEvent();
+  const onReplaced = fakeEvent();
   const storageOnChanged = fakeEvent();
   /** method -> handler, consulted before the built-in CDP cases. */
   const cdp = new Map<string, (tabId: number, params: Record<string, any>) => unknown>();
@@ -155,6 +158,7 @@ export function createFakeChrome() {
 
   /** Simulates a page load: loading, then complete, on later ticks. */
   function load(tab: FakeTab, url: string): void {
+    tab.discarded = false;
     tab.url = url;
     tab.status = "loading";
     tab.history.push(url);
@@ -257,6 +261,7 @@ export function createFakeChrome() {
 
   const chromeApi = {
     runtime: runtimeApi,
+    commands: { onCommand: fakeEvent() },
     nativePorts,
     windows: {
       create: vi.fn(async (info: { url?: string }) => {
@@ -288,6 +293,8 @@ export function createFakeChrome() {
     tabs: {
       onUpdated,
       onRemoved,
+      onCreated: fakeEvent(),
+      onReplaced,
       get: vi.fn(async (tabId: number) => snapshot(requireTab(tabId))),
       query: vi.fn(async (info: { groupId?: number }) =>
         [...tabs.values()].filter((tab) => info.groupId === undefined || tab.groupId === info.groupId).map(snapshot),
@@ -390,7 +397,7 @@ export function createFakeChrome() {
             return guardedNavigate(tab, params.url);
           case "Page.getLayoutMetrics": {
             // css* is in CSS pixels; the deprecated unprefixed fields are in device pixels.
-            const css = { pageX: 0, pageY: 0, clientWidth: layout.cssWidth, clientHeight: layout.cssHeight };
+            const css = { pageX: layout.scrollX, pageY: layout.scrollY, clientWidth: layout.cssWidth, clientHeight: layout.cssHeight };
             return {
               cssVisualViewport: css,
               cssLayoutViewport: css,
@@ -417,6 +424,17 @@ export function createFakeChrome() {
   };
 
   /** Test setup: a tab already sitting in the green Sprout group. */
+  /** Chrome swaps a tab for a new one (a discarded tab waking, a prerender): same place and group, new id. */
+  function replaceTab(oldId: number): number {
+    const old = requireTab(oldId);
+    const id = nextTabId++;
+    tabs.set(id, { ...old, id, history: [...old.history] });
+    tabs.delete(oldId);
+    attached.delete(oldId);
+    onReplaced.emit(id, oldId);
+    return id;
+  }
+
   async function addSproutTab(url: string): Promise<number> {
     const id = nextTabId++;
     tabs.set(id, { id, url, title: "", groupId: -1, status: "complete", history: [url] });
@@ -438,7 +456,7 @@ export function createFakeChrome() {
     tab.history.push(url);
   }
 
-  return { chrome: chromeApi, cdp, openWindows, tabs, groups, attached, fetchEnabled, net, hang, layout, addSproutTab, moveTabSilently };
+  return { chrome: chromeApi, cdp, openWindows, tabs, groups, attached, fetchEnabled, net, hang, layout, addSproutTab, moveTabSilently, replaceTab };
 }
 
 export type FakeChrome = ReturnType<typeof createFakeChrome>;
