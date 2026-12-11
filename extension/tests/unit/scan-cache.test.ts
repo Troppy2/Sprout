@@ -55,3 +55,15 @@ describe("scan cache", () => {
     expect(list[0].verdict).toBe("dangerous");
   });
 });
+
+describe("no page text at rest (BB-082)", () => {
+  it("stores the rules that fired without the matched snippets, and drops old-rubric entries", async () => {
+    const old = { result: { ...res("dangerous"), rubricVersion: RUBRIC_VERSION - 1, signals: [{ rule: "override-phrase", excerpt: "old secret" }] }, at: 1 };
+    await chrome.storage.local.set({ [c.LOCAL_KEY]: { stale: old } });
+    await c.putCached("k", { ...res("dangerous"), signals: [{ rule: "override-phrase", excerpt: "private mail text", backendNodeId: 7 }] });
+    const stored = JSON.stringify(await chrome.storage.local.get(c.LOCAL_KEY));
+    expect(stored).not.toContain("private mail text");
+    expect(stored).not.toContain("old secret");
+    expect((await c.getCached("k"))!.signals[0]).toMatchObject({ rule: "override-phrase", backendNodeId: 7 });
+  });
+});
