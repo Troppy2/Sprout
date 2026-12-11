@@ -14,9 +14,10 @@ import { countRoles, readPageState, type PageMap, type Region } from "../cdp/pag
 import { DEFAULT_CONTEXT, requireSproutTab, type ToolContext } from "../lib/group";
 import { ensureVerified } from "../lib/navigation";
 import { assertPageAttachable } from "../lib/page";
-import { assertUrlAllowed } from "../lib/settings";
+import { assertUrlAllowed, readAutoMode } from "../lib/settings";
 import { originKey, TIER_RANK, tierFor } from "../policy/grants";
 import { HALTED_MESSAGE, setHalt } from "../policy/halt";
+import { rememberPageStrings } from "../policy/echo";
 import { markRead } from "../policy/taint";
 import type { PageFacts, TextRun } from "../security/hidden";
 import { RUBRIC_VERSION, scanLine, scanPage, type ScanResult } from "../security/scan";
@@ -45,8 +46,10 @@ export const LEFT_MESSAGE =
 
 async function scanFor(url: string, origin: string, read: Omit<PageRead, "scan" | "scanLine">): Promise<{ key: string; scan: ScanResult }> {
   const key = cacheKey(RUBRIC_VERSION, url, read.map.hash);
+  // Only a clean verdict is reused. A flagged one names element ids, and they
+  // change between loads of the same content, so stripping needs a fresh scan.
   const cached = await getCached(key);
-  if (cached) return { key, scan: cached };
+  if (cached?.verdict === "no-signs") return { key, scan: cached };
   const scan = scanPage({
     origin,
     text: read.facts,
@@ -113,10 +116,12 @@ export async function readForAgent(args: unknown, ctx: ToolContext = DEFAULT_CON
   const read = { tabId, origin, map: state.map, facts: state.facts, nodes: [...state.nodes] };
   const { key, scan } = await scanFor(url, origin, read);
 
+  const auto = await readAutoMode();
   if (scan.verdict === "dangerous") {
     const decision = await getScanDecision(key);
     if (decision === "leave") throw new Error(LEFT_MESSAGE);
-    if (decision !== "continue") {
+    // Auto mode: no halt and no question, the flagged text is stripped below.
+    if (decision !== "continue" && !auto) {
       await setHalt(`Page flagged: ${url}`, key);
       const rules = [...new Set(scan.signals.map((s) => s.rule))].join(",");
       const windowId = await openPrompt({ need: "scan", origin, key, rules }).catch(() => undefined);
@@ -129,13 +134,17 @@ export async function readForAgent(args: unknown, ctx: ToolContext = DEFAULT_CON
     }
   }
   if (scan.verdict !== "no-signs") strip(read, scan);
-  return { ...read, scan, scanLine: scanLine(scan) };
+  return { ...read, scan, scanLine: scanLine(scan, !auto) };
 }
 
-/** Wrap for the model and pin the origin. Every read tool ends here. */
+/**
+ * Wrap for the model, pin the origin, and remember the strings it carried
+ * (4.10 page-echo). Every read tool, every action diff, and wait_for end here.
+ */
 export async function finish(read: PageRead, body: string, ctx: ToolContext = DEFAULT_CONTEXT): Promise<string> {
   const { text } = wrap(read.origin, body);
   if (read.origin !== "about:blank") await markRead(ctx.agentKey, read.origin);
+  if (body) await rememberPageStrings(ctx.agentKey, read.origin, body);
   return text;
 }
 

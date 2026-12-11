@@ -5,11 +5,14 @@
  * grouped and dies with its last tab. So a group is discovered lazily, always
  * from a real tab, and the stored id is treated as a hint that may be stale.
  */
+import { replacementFor } from "./replaced";
 
 export interface ToolContext {
   agentKey: string;
   /** When this call must stop waiting for the user (ms since epoch). One budget for every prompt in the call. */
   deadline?: number;
+  /** Aborted by Stop (inflight.ts). Long waits check it every tick. */
+  signal?: AbortSignal;
 }
 
 export const DEFAULT_AGENT_KEY = "";
@@ -65,10 +68,19 @@ export async function getAgentGroupId(agentKey: string = DEFAULT_AGENT_KEY): Pro
 
 async function findGroupByTitle(title: string): Promise<number | undefined> {
   try {
-    const groups = await chrome.tabGroups.query({ title });
-    // The green colour is the user's trust signal; a same-named other-coloured
-    // group is not ours (SEC-030).
-    return groups.find((group) => group.color === GROUP_COLOR)?.id;
+    // Via tabs, not chrome.tabGroups.query: that throws "No current window"
+    // when no window is focused, and a miss here would create a second group.
+    // A group always holds at least one tab, so none is missed.
+    const seen = new Set<number>();
+    for (const tab of await chrome.tabs.query({})) {
+      if (tab.groupId < 0 || seen.has(tab.groupId)) continue;
+      seen.add(tab.groupId);
+      const group = await chrome.tabGroups.get(tab.groupId).catch(() => undefined);
+      // The green colour is the user's trust signal; a same-named other-coloured
+      // group is not ours (SEC-030).
+      if (group && group.title === title && group.color === GROUP_COLOR) return group.id;
+    }
+    return undefined;
   } catch {
     return undefined;
   }
@@ -132,6 +144,10 @@ export async function requireSproutTab(tabId: number, agentKey: string = DEFAULT
   try {
     tab = await chrome.tabs.get(tabId);
   } catch {
+    const now = await replacementFor(tabId);
+    if (now !== undefined) {
+      throw new Error(`Tab ${tabId} was replaced by tab ${now} (Chrome swapped it, for example when waking a tab it had put to sleep). Use tabId ${now}.`);
+    }
     throw new Error(`No tab with id ${tabId}. Call tabs_context for current tabs.`);
   }
 
@@ -151,12 +167,14 @@ export interface TabInfo {
   tabId: number;
   url: string;
   title: string;
+  /** Chrome discarded it to save memory (BB-079): navigate wakes it. */
+  asleep?: boolean;
 }
 
 function toTabInfos(tabs: chrome.tabs.Tab[]): TabInfo[] {
   return tabs
     .filter((tab) => typeof tab.id === "number")
-    .map((tab) => ({ tabId: tab.id as number, url: tab.url ?? "", title: tab.title ?? "" }));
+    .map((tab) => ({ tabId: tab.id as number, url: tab.url ?? "", title: tab.title ?? "", ...(tab.discarded ? { asleep: true } : {}) }));
 }
 
 /** Tabs the agent may touch, in the saved group only. */
@@ -168,11 +186,14 @@ export async function listAgentTabs(agentKey: string = DEFAULT_AGENT_KEY): Promi
 }
 
 export async function listAllSproutTabs(): Promise<TabInfo[]> {
-  const groups = await chrome.tabGroups.query({});
-  const ours: number[] = [];
-  for (const group of groups) {
-    if (await sproutOwner(group.id)) ours.push(group.id);
+  // Start from tabs, not chrome.tabGroups.query({}): that call resolves a
+  // "current window" and throws "No current window" when none is focused
+  // (seen from the downloads hold). tabs.query({}) needs no current window.
+  const all = await chrome.tabs.query({});
+  const owner = new Map<number, boolean>();
+  for (const tab of all) {
+    if (tab.groupId < 0 || owner.has(tab.groupId)) continue;
+    owner.set(tab.groupId, (await sproutOwner(tab.groupId)) !== undefined);
   }
-  const lists = await Promise.all(ours.map((groupId) => chrome.tabs.query({ groupId })));
-  return toTabInfos(lists.flat());
+  return toTabInfos(all.filter((tab) => owner.get(tab.groupId) === true));
 }
