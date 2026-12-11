@@ -1,0 +1,57 @@
+/*
+ * The waiting toast (phase 4, step 4.14). Lives in a closed shadow root, so
+ * nothing here can leak into the page. Tokens (styles/tokens.css) are inlined
+ * above this at build time with :root rewritten to :host.
+ */
+:host {
+  all: initial;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 12px;
+  background: var(--green-deep, rgb(79, 95, 58));
+  color: var(--green-lightest, rgb(233, 245, 219));
+  border: 1px solid var(--green-dark, rgb(113, 131, 85));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+  font: 600 13px/1 var(--font-body, system-ui, sans-serif);
+  letter-spacing: 0.01em;
+}
+
+.logo {
+  display: block;
+  width: 20px;
+  height: 20px;
+  transform-origin: 50% 100%;
+  animation: sway 1.2s ease-in-out infinite;
+}
+
+.logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Generated text: not a DOM text node, so read_page and get_page_text never see it. */
+.label::after {
+  content: "Waiting";
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: rotate(6deg) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo {
+    animation: none;
+  }
+}
