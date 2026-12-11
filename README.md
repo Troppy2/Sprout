@@ -73,7 +73,20 @@ Also in place: a navigation guard that blocks redirects and iframes to local net
 
 ## Quick setup
 
-Sprout is pre-alpha, so you build it from source. Requirements: Node 22+, Chrome 120+, and an MCP client.
+Requirements: Node 22+, Chrome 120+, and an MCP client.
+
+```bash
+npx sprout-browser setup
+```
+
+It installs Sprout into `~/.sprout`, registers the native host, lists the MCP clients it finds, and adds Sprout to them after you say yes. Then:
+
+1. In `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and choose the `.sprout/extension` folder in your home directory.
+2. Restart your MCP client and check that Sprout is listed.
+
+No token, no port. Ask your agent: *"Use Sprout to open example.com and take a screenshot."*
+
+To build from source instead:
 
 ```bash
 git clone https://github.com/Troppy2/Sprout.git
@@ -81,14 +94,7 @@ cd Sprout
 node scripts/setup.mjs
 ```
 
-The script builds everything, registers the Sprout native host, wires Sprout into Codex if you use it, and opens Chrome's extensions page. Then:
-
-1. In `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and choose `extension/dist`.
-2. Restart your MCP client and check that Sprout is listed.
-
-No token, no port. Ask your agent: *"Use Sprout to open example.com and take a screenshot."*
-
-For other MCP clients, flags, troubleshooting, and the manual steps, see **[SETUP.md](SETUP.md)**.
+Then load `extension/dist` as the unpacked extension. For other MCP clients, flags, troubleshooting, and the manual steps, see **[SETUP.md](SETUP.md)**.
 
 Want your coding agent to handle setup? Copy the **[agent setup prompt](SETUP.md#have-an-agent-set-up-sprout)**, including instructions for OpenCode and a connection check.
 
@@ -148,7 +154,7 @@ Found a vulnerability? Please report it privately. See [Reporting security issue
 - [ ] **M5** Dialogs, forms, console and network reading, gated uploads
 - [ ] **M7** Tested setup guides for each MCP client
 - [x] **M8** Native messaging (no open port)
-- [ ] Install from npm and the Chrome Web Store
+- [ ] Install from npm (done) and the Chrome Web Store
 
 ## Contributing
 
