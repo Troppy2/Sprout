@@ -16,3 +16,13 @@ export async function readAllowPrivateHosts(): Promise<boolean> {
 export async function assertUrlAllowed(raw: string): Promise<URL> {
   return assertAllowedUrl(raw, { allowPrivateHosts: await readAllowPrivateHosts() });
 }
+
+/**
+ * Auto mode, a dashboard setting. On: no site, submit, echo or login prompts,
+ * and a flagged page is stripped instead of halting. Stop, blocked addresses and
+ * sensitive fields work as before. Default off; only extension pages set it.
+ */
+export async function readAutoMode(): Promise<boolean> {
+  const stored = await chrome.storage.local.get("autoMode");
+  return stored.autoMode === true;
+}

@@ -1,23 +1,55 @@
 /**
- * Stop: the browser-level kill switch (SEC-035, INV-6). Ships with the first
- * click (MVP 1), not a phase later.
+ * Stop: the browser-level kill switch (SEC-035, INV-6). Phase 4, step 4.7.
  *
- * Wired to: the popup Stop button, the keyboard shortcut (manifest "commands",
- * Alt+Shift+S), and later the in-page pill (phase 4, convenience only).
- *
- * STARTER FILE (phase 3, step 3.7).
+ * Wired to: the popup Stop button and the dashboard "Stop all agents" button
+ * (a `sprout-stop` message from an extension page, background.ts), and the
+ * keyboard shortcut (manifest "commands", Alt+Shift+S, below). Stop stops
+ * every agent, not just one.
  */
+import { attachedTabIds, detach } from "./cdp/attach";
+import { abortAll } from "./inflight";
+import { HALTED_MESSAGE, setHalt } from "./policy/halt";
 
 /**
- * TODO(3.7), in this order, and keep going if a step throws:
- * 1. setHalt("Stopped by the user")   <- FIRST, so a crash below still leaves it halted
- * 2. reject every in-flight tool call with HALTED_MESSAGE (background.ts keeps the set)
- * 3. detach the debugger from every attached tab (cdp/attach.ts detach)
- * 4. tell the popup (chrome.runtime.sendMessage, ignore "no receiver")
+ * In this order, and keep going if a step throws:
+ * 1. setHalt   <- FIRST, so a crash below still leaves Sprout halted
+ * 2. reject every in-flight tool call with HALTED_MESSAGE (inflight.ts)
+ * 3. detach the debugger from every attached tab (the banner goes away)
+ * 4. tell the popup and dashboard (ignore "no receiver")
  */
 export async function stopAll(reason: string): Promise<void> {
-  throw new Error("TODO(3.7): stopAll");
+  try {
+    await setHalt(`Stopped by the user (${reason})`);
+  } catch (error) {
+    console.error("sprout: stop could not set the halt flag", error);
+  }
+
+  try {
+    abortAll(HALTED_MESSAGE);
+  } catch (error) {
+    console.error("sprout: stop could not reject in-flight calls", error);
+  }
+
+  try {
+    // Chrome's own list too: after a worker restart our memory is empty but tabs stay attached.
+    const ours = attachedTabIds();
+    const chromes = await chrome.debugger
+      .getTargets()
+      .then((targets) => targets.filter((t) => t.attached && typeof t.tabId === "number").map((t) => t.tabId as number))
+      .catch(() => [] as number[]);
+    await Promise.allSettled([...new Set([...ours, ...chromes])].map((tabId) => detach(tabId)));
+  } catch (error) {
+    console.error("sprout: stop could not detach", error);
+  }
+
+  try {
+    await chrome.runtime.sendMessage({ type: "sprout-stopped" });
+  } catch {
+    // No popup or dashboard open.
+  }
 }
 
-// TODO(3.7): top-level listener:
-//   chrome.commands.onCommand.addListener((command) => { if (command === "sprout-stop") void stopAll(...) })
+// Top level, so the shortcut wakes a sleeping worker.
+chrome.commands?.onCommand.addListener((command) => {
+  if (command === "sprout-stop") void stopAll("Alt+Shift+S");
+});
