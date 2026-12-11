@@ -1,5 +1,6 @@
 import { build } from "esbuild";
 import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { textLoader } from "./tools/text-loader.mjs";
 
 // Bundles the service worker and the popup into dist/ and copies the static
 // files next to them. Load extension/dist as the unpacked extension.
@@ -15,6 +16,8 @@ const common = {
   target: "chrome120",
   format: "esm",
   sourcemap: true,
+  // `?inline` CSS (tokens as :host) and `?raw` SVG for injected UI. See tools/text-loader.mjs.
+  plugins: [textLoader({ tokensPath: "styles/tokens.css" })],
 };
 
 async function main() {

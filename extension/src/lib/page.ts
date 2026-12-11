@@ -31,6 +31,11 @@ function isRestrictedSite(url: URL): boolean {
 export function restrictedPageReason(tab: chrome.tabs.Tab): string | null {
   const url = tab.url ?? "";
 
+  // A discarded tab has no page process: CDP commands to it never answer (BB-079).
+  if (tab.discarded) {
+    return `Tab ${tab.id} is asleep (Chrome discarded it to save memory), so Sprout cannot read or act on it. Call navigate on tab ${tab.id} with its URL to wake it.`;
+  }
+
   let parsed: URL | null = null;
   try {
     parsed = new URL(url);
