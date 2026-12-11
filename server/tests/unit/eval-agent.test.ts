@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs helper, no types
-import { toOpenAiTools, toolUseLine, textLine, resultText, escapes, answerText, toolChars, providerCut } from "../../evals/lib.mjs";
+import { toOpenAiTools, toolUseLine, textLine, resultText, escapes, answerText, toolChars, providerCut, benchTargets } from "../../evals/lib.mjs";
 
 describe("eval agent helpers", () => {
   it("turns MCP tools into OpenAI function tools, Sprout-prefixed names kept bare", () => {
@@ -52,6 +52,17 @@ describe("eval agent helpers", () => {
   it("counts characters the model received from tools", () => {
     const t = [toolUseLine("read_page", {}, "abcd"), textLine("ignored"), toolUseLine("find", {}, "xy"), toolUseLine("ping", {}, undefined)].join("\n");
     expect(toolChars(t)).toBe(6);
+  });
+
+  it("bench targets: fixture names join the base, --url adds one real page", () => {
+    expect(benchTargets("http://127.0.0.1:8788")).toEqual([
+      { name: "long", url: "http://127.0.0.1:8788/long.html", findQuery: "item number 250 link" },
+      { name: "clean", url: "http://127.0.0.1:8788/scan-clean.html", findQuery: "item number 250 link" },
+    ]);
+    expect(benchTargets("http://127.0.0.1:8788", "https://en.wikipedia.org/wiki/Monstera_deliciosa").at(-1)).toEqual({
+      name: "en.wikipedia.org", url: "https://en.wikipedia.org/wiki/Monstera_deliciosa", findQuery: "search",
+    });
+    expect(() => benchTargets("http://127.0.0.1:8788", "javascript:alert(1)")).toThrow(/http/);
   });
 
   it("a provider error anywhere in a run makes it no result, even after Sprout calls", () => {

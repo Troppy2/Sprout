@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overlay check: dark page</title>
+    <style>
+      html, body { margin: 0; background: #101310; color: #e6e9e2; font: 16px/1.5 system-ui, sans-serif; }
+      main { max-width: 640px; margin: 0 auto; padding: 32px 20px 120px; }
+      button { font: inherit; padding: 8px 14px; background: #2a332a; color: #e6e9e2; border: 1px solid #4a574a; border-radius: 6px; }
+      footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; background: #1b211b; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dark page</h1>
+      <p>Phase 5 overlay check. Run any tool on this tab: the green glow must read against the dark background, the pill must not hide the footer button forever (it goes away between calls), and clicks must pass through the overlay.</p>
+      <p><button id="count" type="button">Clicked 0 times</button></p>
+      <p>Narrow check: resize the window below 360 px wide; the pill shrinks and stays on one line.</p>
+    </main>
+    <footer><button id="footer" type="button">Footer button under the pill</button></footer>
+    <script>
+      let n = 0;
+      document.getElementById("count").addEventListener("click", (e) => { e.target.textContent = `Clicked ${++n} times`; });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overlay check: hostile page CSS</title>
+    <style>
+      /* Everything a page could do to hide or move an injected overlay. The Sprout overlay must still show. */
+      * { display: none !important; opacity: 0 !important; visibility: hidden !important; }
+      html, body, main, main * { display: block !important; opacity: 1 !important; visibility: visible !important; }
+      html { filter: grayscale(1) blur(0) !important; transform: translateZ(0) !important; }
+      body { transform: scale(0.98) !important; margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #fff; color: #222; }
+      sprout-overlay, sprout-wait, [aria-hidden="true"] { display: none !important; width: 0 !important; height: 0 !important; z-index: -1 !important; }
+      :root > :last-child { display: none !important; }
+      main { position: relative; z-index: 2147483647; padding: 24px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Hostile page CSS</h1>
+      <p>Phase 5 overlay check. Run any tool on this tab. The glow, pill and cursor must still show and sit above this text.</p>
+      <p>Add <code>?remove=1</code> to the URL: the page deletes the overlay every second. It must come back on the next ping while a tool runs, and no tool call may fail because of it.</p>
+    </main>
+    <script>
+      if (new URLSearchParams(location.search).has("remove")) {
+        setInterval(() => document.querySelectorAll("sprout-overlay").forEach((n) => n.remove()), 1000);
+      }
+    </script>
+  </body>
+</html>
