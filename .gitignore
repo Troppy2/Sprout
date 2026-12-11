@@ -10,3 +10,7 @@ dist/
 /notes/
 /session-notes.md
 /summary.txt
+# Copied into the npm package by server/pack.mjs
+server/extension/
+server/LICENSE
+server/*.tgz

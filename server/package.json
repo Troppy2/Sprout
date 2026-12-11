@@ -1,24 +1,46 @@
 {
-  "name": "sprout-server",
+  "name": "sprout-browser",
   "version": "0.1.0",
-  "private": true,
+  "description": "Give any MCP client your real Chrome, with permissions you grant per site.",
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Troppy2/Sprout.git",
+    "directory": "server"
+  },
+  "keywords": [
+    "mcp",
+    "browser",
+    "agent",
+    "chrome-extension",
+    "model-context-protocol"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "sprout-browser": "dist/cli.js"
+  },
+  "files": [
+    "dist/*.js",
+    "extension"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:protocol": "npm run build && vitest run tests/protocol",
-    "fixtures": "node fixtures/serve.mjs"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^4.6.7"
+    "fixtures": "node fixtures/serve.mjs",
+    "prepack": "node pack.mjs"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.5",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "zod": "^4.6.7"
   }
 }
