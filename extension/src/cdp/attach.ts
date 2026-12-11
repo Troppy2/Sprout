@@ -120,6 +120,16 @@ export async function send<T = unknown>(
   }
 }
 
+/** Tabs this worker run attached to (Stop detaches them all). */
+export function attachedTabIds(): number[] {
+  return [...lastUsed.keys()];
+}
+
+/** Marks the tab as in use so the idle timer does not detach it (a live wait_for). */
+export function touchAttached(tabId: number): void {
+  if (lastUsed.has(tabId)) touch(tabId);
+}
+
 export async function detach(tabId: number): Promise<void> {
   lastUsed.delete(tabId);
 
