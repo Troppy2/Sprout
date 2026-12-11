@@ -13,7 +13,7 @@
       <header class="masthead">
         <img class="mark" src="../icons/icon-48.png" alt="" width="32" height="32" />
         <h1>Sprout</h1>
-        <span id="version" class="version">0.1.0</span>
+        <span id="version" class="version"></span>
       </header>
 
       <!-- data-state: working | idle | paused | offline. dashboard.ts sets it and the copy. -->
@@ -38,9 +38,7 @@
               <span id="agents-count" class="count">0 connected</span>
             </div>
             <ul id="agents" class="rows"></ul>
-            <p id="agents-empty" class="empty">
-              No agents connected. Add Sprout to your agent's MCP settings, then ask it to use Sprout.
-            </p>
+            <p id="agents-empty" class="empty">No agents connected.</p>
           </section>
 
           <section class="section" aria-labelledby="sites-title">
@@ -99,6 +97,14 @@
 
             <label class="setting">
               <span class="setting-text">
+                <span class="setting-name">Auto mode</span>
+                <span class="setting-help">Agents stop asking: any site, sending and submitting, saved logins. Flagged text is removed instead of pausing. A missed attack could act for you without a prompt.</span>
+              </span>
+              <input id="auto-mode" class="switch" type="checkbox" role="switch" />
+            </label>
+
+            <label class="setting">
+              <span class="setting-text">
                 <span class="setting-name">Allow local addresses</span>
                 <span class="setting-help">Lets agents open localhost and other private network pages, such as test servers.</span>
               </span>
@@ -131,11 +137,11 @@
       <li class="row agent">
         <span class="agent-dot" aria-hidden="true"></span>
         <div class="row-main">
-          <p class="row-title"><span data-field="name"></span><span class="tag" data-field="state"></span></p>
+          <p class="row-title" data-field="name"></p>
           <p class="row-sub" data-field="activity"></p>
         </div>
-        <span class="row-meta" data-field="tabs"></span>
-        <button class="btn btn-quiet" type="button" data-action="show-tabs">Show tabs</button>
+        <span class="row-meta" data-field="summary"></span>
+        <button class="btn btn-quiet" type="button" data-action="go-to-tabs">Go to tabs</button>
       </li>
     </template>
 
@@ -156,13 +162,20 @@
 
     <template id="flag-row">
       <li class="row flag">
-        <span class="flag-mark" aria-hidden="true"></span>
         <div class="row-main">
           <p class="row-title origin" data-field="page"></p>
           <p class="row-sub" data-field="reasons"></p>
         </div>
-        <span class="tag tag-warn" data-field="verdict"></span>
-        <button class="btn btn-quiet" type="button" data-action="clear-flag">Clear</button>
+        <p class="row-meta flag-state">
+          <span class="verdict" data-field="verdict"></span>
+          <span data-field="status"></span>
+        </p>
+        <button
+          class="btn btn-quiet"
+          type="button"
+          data-action="remove-flag"
+          title="Remove from this list. Sprout checks the page again the next time an agent reads it."
+        >Remove</button>
       </li>
     </template>
 
@@ -172,8 +185,15 @@
           <p class="row-title"><span class="origin" data-field="origin"></span></p>
           <p class="row-sub"><span data-field="username"></span>, agents see <code data-field="handle"></code></p>
         </div>
-        <span class="tag" data-field="approved"></span>
-        <button class="btn btn-quiet" type="button" data-action="delete-login">Delete</button>
+        <span class="row-meta" data-field="approved"></span>
+        <div class="row-actions">
+          <button class="btn btn-quiet" type="button" data-action="delete-login">Delete</button>
+          <span class="confirm" data-confirm hidden>
+            <span>Delete this login?</span>
+            <button class="btn btn-danger" type="button" data-action="confirm-delete">Delete</button>
+            <button class="btn btn-quiet" type="button" data-action="keep-login">Keep</button>
+          </span>
+        </div>
       </li>
     </template>
 

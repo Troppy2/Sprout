@@ -36,7 +36,8 @@ h1 {
 .detail {
   margin: 0 0 12px;
   padding: 8px 10px;
-  border-left: 3px solid var(--danger);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--surface);
   overflow-wrap: anywhere;
 }

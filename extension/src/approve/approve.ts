@@ -1,6 +1,6 @@
 /**
  * The approve window: an extension page the gate opens with
- * chrome.windows.create({ url: "approve/approve.html?origin=...&need=look|act|move|scan&...", type: "popup" }).
+ * chrome.windows.create({ url: "approve/approve.html?origin=...&need=look|act|move|scan|submit|echo|login&...", type: "popup" }).
  *
  * It is the ONLY place a grant is raised, a pinned move is allowed, or a
  * flagged page is continued. A web page cannot draw it or click it: it is a
@@ -13,10 +13,10 @@ import { clearScanHalt } from "../policy/halt";
 import { acceptMove } from "../policy/taint";
 import { RULES } from "../security/scan";
 import { setScanDecision } from "../security/scan-cache";
-import { parseApproval } from "./parse";
+import { confirmCopy, parseApproval } from "./parse";
 
-// TODO(4.6): need=submit shows "Allow once" / "Deny" and answers the waiting
-//    worker with chrome.runtime.sendMessage({ type: "sprout-submit-answer", id, allow }).
+/** policy/confirm.ts ANSWER_MESSAGE. Not imported: that module registers worker listeners. */
+const ANSWER_MESSAGE = "sprout-confirm-answer";
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -40,7 +40,33 @@ if (!request) {
   el("origin").textContent = request.origin;
   if (request.detail) show("detail", request.detail);
 
-  if (request.need === "move") {
+  if (request.need === "submit" || request.need === "echo" || request.need === "login") {
+    // One-off confirm: nothing is stored here. The worker waiting on this id acts once.
+    const copy = confirmCopy(request);
+    document.title = `Sprout: ${copy.title.toLowerCase()}`;
+    el("title").textContent = copy.title;
+    el("lead").textContent = copy.lead;
+    // echo and login name the origin and detail inside the lead sentence.
+    if (request.need !== "submit") {
+      el("origin").hidden = true;
+      el("detail").hidden = true;
+    } else {
+      el("detail").hidden = true;
+    }
+    el("tiers").hidden = true;
+    el("allow-look").hidden = true;
+    show("allow-once", "Allow once");
+    el("hint").textContent =
+      request.need === "login"
+        ? "Allow: agents may fill this login on this site from now on. The password never reaches the agent. Delete it on the dashboard any time."
+        : "Allow once covers this one action. The agent asks again next time.";
+    const answer = (allow: boolean) => async () => {
+      await chrome.runtime.sendMessage({ type: ANSWER_MESSAGE, id: request.id, allow }).catch(() => {});
+      window.close();
+    };
+    el("allow-once").addEventListener("click", answer(true));
+    el("deny").addEventListener("click", answer(false));
+  } else if (request.need === "move") {
     document.title = "Sprout: confirm a new site";
     el("title").textContent = "Confirm a new site";
     el("lead").textContent = `An AI agent read ${request.from === "unknown" ? "a page" : request.from} and now wants to open`;

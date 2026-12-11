@@ -9,24 +9,24 @@
   <body>
     <h1>Sprout</h1>
 
-    <p class="status">
-      <span id="dot" class="dot" data-status="disconnected"></span>
-      <span id="status">disconnected</span>
-    </p>
+    <!-- data-state: working | idle | paused | offline, same as the dashboard band. -->
+    <section id="band" class="band" data-state="offline" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <div class="band-text">
+        <p id="band-title" class="band-title">Connecting</p>
+        <p id="band-detail" class="band-detail">Waiting for the Sprout host. This takes a second.</p>
+      </div>
+      <button id="resume" class="primary" type="button" hidden>Resume</button>
+    </section>
 
     <ul id="agents" class="agents"></ul>
-    <p id="no-agents" class="hint">No agents connected. Start an MCP client with Sprout configured.</p>
+
+    <button id="flags" class="flags" type="button" hidden></button>
 
     <div class="actions">
       <button id="dashboard" type="button">Open dashboard</button>
-      <button id="stop" type="button" disabled title="Stop arrives in phase 4 (Alt+Shift+S)">Stop</button>
+      <button id="stop" class="stop" type="button" title="Stop every agent now (Alt+Shift+S)" hidden>Stop</button>
     </div>
-
-    <!-- Shown only while halted. -->
-    <section id="halt" class="halt" hidden>
-      <p id="halt-reason">Sprout is paused.</p>
-      <button id="resume" type="button">Resume</button>
-    </section>
 
     <script src="popup.js" type="module"></script>
   </body>
