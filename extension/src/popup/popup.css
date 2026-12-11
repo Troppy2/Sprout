@@ -1,153 +1,209 @@
 body {
   margin: 0;
-  padding: 12px;
-  width: 260px;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 14px;
+  width: 280px;
+  font-family: var(--font-body);
   font-size: 13px;
+  line-height: 1.4;
   color: var(--ink);
-  background: var(--green-lightest);
+  background: var(--paper);
 }
 
 h1 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  letter-spacing: 0.02em;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
 }
 
-.status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 12px;
-  color: var(--muted);
+p {
+  margin: 0;
+}
+
+/* Status band: the popup's one framed element, same states as the dashboard. */
+.band {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--green-light);
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
   border-radius: 50%;
+  background: var(--green-deep);
+}
+
+.band-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.band-detail {
+  color: var(--green-deep);
+}
+
+.band #resume {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 6px;
+}
+
+.band[data-state="idle"] {
+  background: var(--green-lightest);
+}
+
+.band[data-state="idle"] .dot {
   background: var(--green-mid);
-  flex: none;
 }
 
-.dot[data-status="connected"] {
-  background: var(--green-dark);
+.band[data-state="paused"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 
-.dot[data-status="connecting"] {
-  background: var(--green-mid);
+.band[data-state="paused"] .dot {
+  background: var(--danger);
 }
 
-.dot[data-status="disconnected"] {
-  background: var(--border);
+.band[data-state="paused"] .band-detail {
+  color: var(--danger);
 }
 
-button:focus-visible {
-  outline: 2px solid var(--green-dark);
-  outline-offset: 1px;
+.band[data-state="offline"] {
+  border-color: var(--offline);
+  background: var(--offline);
 }
 
+.band[data-state="offline"] .dot {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+
+.band[data-state="offline"] .band-detail {
+  color: var(--muted);
+}
+
+/* Agents: plain rows under a rule, no cards. */
 .agents {
-  margin: 0;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
 
+.agents:empty {
+  display: none;
+}
+
 .agents li {
-  padding: 6px 8px;
-  margin-bottom: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--green-light);
+}
+
+.agents .name {
+  min-width: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.agents .summary {
+  flex: none;
+  color: var(--muted);
+}
+
+.agents li[data-state="working"] .summary {
+  color: var(--green-deep);
+}
+
+/* Flagged pages: a quiet text link to the dashboard. */
+.flags {
+  display: block;
+  width: auto;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--caution);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.flags[hidden] {
+  display: none;
 }
 
 .actions {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 14px;
 }
 
 button {
-  flex: 1;
   padding: 7px 10px;
   border: 1px solid var(--green-dark);
   border-radius: var(--radius);
-  background: var(--green-light);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
+.actions button {
+  flex: 1;
+}
+
 button:hover:not(:disabled) {
-  background: var(--green-light-mid);
+  background: var(--green-lightest);
+}
+
+button[hidden] {
+  display: none;
 }
 
 button:disabled {
   border-color: var(--border);
-  background: var(--green-lightest);
   color: var(--muted);
   cursor: default;
 }
 
-.hint {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
+button:focus-visible {
+  outline: 2px solid var(--green-dark);
+  outline-offset: 2px;
 }
 
-.hint[data-tone="error"] {
+.stop {
+  border-color: var(--danger);
   color: var(--danger);
 }
 
-/* Sites list and halt banner. */
-h2 {
-  margin: 16px 0 6px;
-  font-size: 13px;
+.stop:hover:not(:disabled) {
+  background: var(--danger-soft);
 }
 
-.grants {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.primary {
+  border-color: var(--green-deep);
+  background: var(--green-deep);
+  color: var(--surface);
 }
 
-.grants li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--border);
+.primary:hover:not(:disabled) {
+  background: var(--green-dark);
 }
 
-.grants .origin {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.grants .tier {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.grants button {
-  flex: none;
-  padding: 2px 8px;
-  font-size: 11px;
-}
-
-.halt {
-  margin-top: 12px;
-  padding: 8px;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.halt p {
-  margin: 0 0 6px;
+.flags:hover:not(:disabled) {
+  background: none;
+  color: var(--ink);
 }

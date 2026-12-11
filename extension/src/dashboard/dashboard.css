@@ -373,17 +373,15 @@ kbd {
   animation: breathe 2.4s ease-in-out infinite;
 }
 
-.tag {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--green-lightest);
+.agent[data-state="working"] .row-meta {
   color: var(--green-deep);
-  font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.agent[data-state="working"] .tag {
-  background: var(--green-light);
+.btn:disabled {
+  border-color: var(--border);
+  color: var(--muted);
+  cursor: default;
 }
 
 /* Sites: Off, Look, Act is a sequence of power, drawn as a stepped control. */
@@ -443,26 +441,56 @@ kbd {
 }
 
 /* Flagged pages and saved logins. */
-.flag-mark {
-  flex: none;
-  width: 4px;
-  align-self: stretch;
-  border-radius: 2px;
-  background: var(--caution);
+/* Verdict is words in colour; the row needs no extra marker. */
+.flag-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
 }
 
-.flag[data-verdict="dangerous"] .flag-mark {
-  background: var(--danger);
-}
-
-.tag-warn {
-  background: var(--caution-soft);
+.verdict {
   color: var(--caution);
+  font-weight: 600;
 }
 
-.flag[data-verdict="dangerous"] .tag-warn {
-  background: var(--danger-soft);
+.flag[data-tone="danger"] .verdict {
   color: var(--danger);
+}
+
+.row-sub:empty {
+  display: none;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.confirm[hidden] {
+  display: none;
+}
+
+.btn-danger {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
 }
 
 .login code {
