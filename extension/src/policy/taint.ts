@@ -11,6 +11,8 @@
  *    A does not quietly erase A.
  */
 
+import { readAutoMode } from "../lib/settings";
+
 export const TAINT_PREFIX = "taint:";
 
 export interface Taint {
@@ -43,6 +45,7 @@ export async function markRead(agentKey: string, origin: string): Promise<void> 
  */
 export async function pinnedFrom(agentKey: string, targetOrigin: string): Promise<string | null> {
   if (targetOrigin === "about:blank" || targetOrigin === "null") return null;
+  if (await readAutoMode()) return null;
   let origins: string[];
   try {
     origins = await readTaint(agentKey);
