@@ -22,6 +22,10 @@
   --caution: #7a5a12;
   --caution-soft: #f5ecd3;
   --offline: #e8ebe3;
+  /* Overlay glow (phase 5): a sage haze, no border line. Three layers, edge to centre. */
+  --green-glow: rgb(158 186 122 / 0.85);
+  --green-glow-soft: rgb(181 201 154 / 0.55);
+  --green-glow-faint: rgb(181 201 154 / 0.25);
   --font-display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Barlow", system-ui, sans-serif;
   --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }

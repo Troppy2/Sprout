@@ -1,0 +1,226 @@
+/*
+ * The agent overlay (phase 5): green glow, agent cursor, label-only pill.
+ * Lives in a closed shadow root, so nothing here can leak into the page.
+ * Tokens (styles/tokens.css) are inlined above this at build time with :root
+ * rewritten to :host. Nothing here takes pointer events.
+ * Words are generated content (::after), never text nodes, so page reads,
+ * the diff, and the hidden-text check never see them.
+ */
+:host {
+  all: initial;
+}
+
+.frame,
+.frame * {
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+/* ---------- glow ---------- */
+.glow {
+  position: fixed;
+  inset: 0;
+  /* A soft sage haze from the edges in, no hard border line. */
+  box-shadow:
+    inset 0 0 10px 3px var(--green-glow),
+    inset 0 0 36px 8px var(--green-glow-soft),
+    inset 0 0 80px 12px var(--green-glow-faint);
+  opacity: 1;
+}
+
+.busy .glow {
+  animation: breathe 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- agent cursor ---------- */
+.cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: none;
+  will-change: transform;
+}
+
+.cursor.placed {
+  display: block;
+}
+
+.arrow {
+  display: block;
+  width: 20px;
+  height: 22px;
+  /* The arrow's tip sits on the target point. */
+  margin: -1px 0 0 -1px;
+}
+
+.arrow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.arrow path {
+  fill: var(--green-dark);
+  stroke: var(--green-lightest);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+
+.tag {
+  position: absolute;
+  left: 16px;
+  top: 18px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--green-lightest);
+  color: var(--ink);
+  border: 1px solid var(--green-dark);
+  font: 600 11px/1.2 var(--font-body, system-ui, sans-serif);
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.18);
+}
+
+.tag::after {
+  content: attr(data-label);
+}
+
+.ripple {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--green-light-mid);
+  opacity: 0;
+}
+
+/* ---------- pill (label only until 5.6.9 adds the Stop button) ----------
+ * Shown whenever the overlay is up, busy or idle: agents spend most of their
+ * time thinking between calls, so a busy-only pill was almost never seen.
+ * Plain white, with a sprout that sways (faster while a tool call runs). */
+.pill {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  font: 600 13px/1 var(--font-body, system-ui, sans-serif);
+  white-space: nowrap;
+}
+
+.pill::after {
+  content: "Sprout is working";
+}
+
+/* The user should always see that nothing will be asked. */
+.auto .pill::after {
+  content: "Sprout is working \00b7 auto mode";
+}
+
+.plant {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.plant svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.plant .sprout {
+  transform-box: view-box;
+  transform-origin: 12px 22px;
+  animation: sway 2.4s ease-in-out infinite alternate;
+}
+
+.busy .plant .sprout {
+  animation-duration: 1.1s;
+}
+
+.plant .leaf {
+  transform-box: view-box;
+  animation: flutter 1.6s ease-in-out infinite alternate;
+}
+
+.plant .leaf-l {
+  transform-origin: 12px 14px;
+  fill: var(--green-mid);
+}
+
+.plant .leaf-r {
+  transform-origin: 12px 11px;
+  fill: var(--green-dark);
+  animation-delay: -0.8s;
+}
+
+.plant .stem,
+.plant .soil {
+  fill: none;
+  stroke: var(--green-dark);
+  stroke-width: 2px;
+  stroke-linecap: round;
+}
+
+.plant .soil {
+  stroke: var(--green-light-mid);
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes flutter {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(6deg);
+  }
+}
+
+/* The waiting toast (overlay/toast.ts) sits at the same spot and already says what is going on. */
+.toast .pill {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  .pill {
+    bottom: 12px;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy .glow,
+  .plant .sprout,
+  .plant .leaf {
+    animation: none;
+  }
+}
