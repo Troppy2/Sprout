@@ -27,8 +27,8 @@ Sprout starts from the opposite end:
 
 - **Every site starts with no access.** The first time the agent needs a site, Sprout asks you in its own window.
 - **Two levels per site.** *Look* allows screenshots and reading. *Act* also allows clicking and typing.
-- **Risky actions always ask.** Send, buy, delete, post, and form submits need a confirm every time, even on a site you allowed to *Act*.
-- **Stop always wins.** A Stop button and a shortcut (Alt+Shift+S) pause everything. Password and one-time-code fields pause the agent and hand control back to you.
+- **Risky actions ask.** Send, buy, delete, post, and form submits need a confirm every time, even on a site you allowed to *Act*. Auto mode, off by default, turns these prompts off.
+- **Stop always wins.** A Stop button and a shortcut (Alt+Shift+S) pause everything. Password, one-time-code and card fields pause the agent and hand control back to you, in auto mode too.
 - **Any model.** Sprout is a plain MCP server. The checks run in the extension, not in the prompt, so they hold even with a small or careless model.
 
 ## How it works
@@ -55,19 +55,21 @@ Your Chrome, one green "Sprout: <client>" tab group per agent
 | Tool | What it does | Status |
 |------|--------------|--------|
 | `ping` | Checks the extension is connected | ✅ |
-| `tabs_context` | Lists the tabs in your agent's group | ✅ |
-| `tabs_create` | Opens a tab in your agent's group | ✅ |
-| Many agents at once | One group per MCP client, no port, no token | ✅ |
-| Dashboard | Live agents, setup check, allow-local switch | ✅ |
+| `tabs_context`, `tabs_create` | Lists and opens tabs in your agent's group | ✅ |
 | `navigate` | Loads a URL, or goes back or forward | ✅ |
-| `computer` screenshot | Captures the visible page | ✅ |
-| Per-site grants + approve window | Look / Act per site, asked on first use | 🚧 MVP 1 |
-| `read_page`, `find`, `get_page_text` | Reads the page as an accessibility tree or text | 🚧 MVP 1 |
-| `computer` click / type / scroll / key | Acts on the page | 🚧 MVP 1 |
-| Stop, halt, submit confirm | You stay in control | 🚧 MVP 1 |
-| Overlay and agent cursor | Watch the agent work | 📋 Planned |
+| `read_page`, `find`, `get_page_text` | Reads the page: a short map first, then regions and refs | ✅ |
+| `computer` | Screenshot, click, type, scroll and keys | ✅ |
+| `wait_for` | Waits for the page to change | ✅ |
+| `fill_credential` | Signs in with a login you saved; the model never sees the password | ✅ |
+| Per-site grants + approve window | Look / Act per site, asked on first use | ✅ |
+| Stop, halt, submit confirm | You stay in control | ✅ |
+| Auto mode | Dashboard setting that skips the prompts. Off by default | ✅ |
+| Overlay and agent cursor | Watch the agent work | ✅ |
+| Many agents at once | One group per MCP client, no port, no token | ✅ |
+| CAPTCHA, 2FA and payment detection | Pauses and hands off to you | 📋 Planned |
+| File upload, dialogs, forms | | 📋 Planned |
 
-Already in place: a navigation guard that blocks redirects and iframes to local network addresses, blocks downloads from Sprout tabs, and refuses `file:`, `chrome:`, and other non-web schemes.
+Also in place: a navigation guard that blocks redirects and iframes to local network addresses, blocks downloads from Sprout tabs, and refuses `file:`, `chrome:`, and other non-web schemes.
 
 ## Quick setup
 
@@ -124,26 +126,29 @@ Sprout gives an AI model your signed-in browser, so it is built around what that
 - Nothing listens on a network port. Servers reach Chrome through a local pipe with a mutual HMAC handshake, and the host accepts only the Sprout extension.
 - Each agent only touches tabs in its own tab group.
 - Only `http:` and `https:` pages. Local network addresses, redirects to them, and downloads are blocked.
-- Per-site Look / Act grants, set only by you, in the extension's own window *(MVP 1)*.
-- Submit-class actions confirm every time; password fields and Stop pause everything *(MVP 1)*.
+- Per-site Look / Act grants, set only by you, in the extension's own window.
+- Submit-class actions confirm every time; password fields and Stop pause everything.
+- Page text is stripped of hidden content and scanned for prompt injection before your model reads it.
+- **Auto mode** turns off the site, submit and login prompts, and strips a flagged page instead of pausing. Leave it off unless you accept that.
 
 **What it does not do:**
 - **Page content goes to your model.** Sprout sends screenshots and page text only to your local MCP client, but the client sends them to whatever model it uses. If that is a cloud model, your page content leaves your machine.
 - **It does not stop prompt injection.** A page can try to talk the model into things. Sprout marks page text as untrusted and limits what the model *can* do, but on a site you allowed to *Act*, a fooled model can still click and type there.
 - **It cannot close your client's other tools.** If your agent also has a shell or web access, a fooled model could use those.
-- **It never solves CAPTCHAs** or tries to get past bot detection. It pauses and hands off to you. Respect each site's terms of service.
+- **It never solves CAPTCHAs** or tries to get past bot detection. It does not detect them automatically yet, so take over yourself. Respect each site's terms of service.
 
 Found a vulnerability? Please report it privately. See [Reporting security issues](CONTRIBUTING.md#reporting-security-issues).
 
 ## Roadmap
 
 - [x] **M1** Bridge, tabs, navigation, screenshots, navigation guard
-- [ ] **M2** Per-site grants, central gate, approve window, page reading *(MVP 1)*
-- [ ] **M3** Click, type, scroll, keys, Stop, halt, submit confirm *(MVP 1)*
-- [ ] **M4** Overlay, agent cursor, CAPTCHA and payment detection
+- [x] **M2** Per-site grants, central gate, approve window, page reading
+- [x] **M3** Click, type, scroll, keys, Stop, halt, submit confirm
+- [ ] **M4** Overlay and agent cursor (done), CAPTCHA and payment detection
 - [ ] **M5** Dialogs, forms, console and network reading, gated uploads
-- [ ] **M7** Tested setup guides for each MCP client, several clients at once
-- [ ] **M8** Native messaging (no open port)
+- [ ] **M7** Tested setup guides for each MCP client
+- [x] **M8** Native messaging (no open port)
+- [ ] Install from npm and the Chrome Web Store
 
 ## Contributing
 

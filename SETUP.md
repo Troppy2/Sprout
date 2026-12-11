@@ -6,7 +6,7 @@ Sprout is pre-alpha and not on a store yet, so you build it from source. This pa
 
 - Node 22 or newer
 - Chrome 120 or newer
-- An MCP client (Claude Code, OpenCode, Codex, Cursor, Claude Desktop)
+- An MCP client (Claude Code, OpenCode, Codex, Cursor, Claude Desktop, VS Code Copilot)
 - Windows, macOS, or Linux
 
 ## Quick setup (any OS)
@@ -84,7 +84,7 @@ Repository: https://github.com/Troppy2/Sprout.git
    Do not claim the browser connection works until a Sprout call succeeds.
 ```
 
-The agent handles the build, host registration and client configuration. You handle loading the unpacked extension and restarting the client. Sprout currently supports connection checks, tabs, navigation, and screenshots; clicking and typing are still planned.
+The agent handles the build, host registration and client configuration. You handle loading the unpacked extension and restarting the client. Sprout supports tabs, navigation, screenshots, page reading, clicking, typing and saved logins.
 
 After restarting, paste this to finish verification:
 
@@ -131,6 +131,22 @@ Use single quotes around Windows paths so the backslashes are kept as written.
 {
   "mcpServers": {
     "sprout": {
+      "command": "node",
+      "args": ["/absolute/path/to/Sprout/server/dist/index.js"]
+    }
+  }
+}
+```
+
+**Claude Desktop** uses the same `mcpServers` shape in `claude_desktop_config.json`. The classic location is `%APPDATA%\Claude\` (Windows) or `~/Library/Application Support/Claude/` (macOS). Newer Windows Store builds keep it in `%LOCALAPPDATA%\Claude-Data\claude_<id>\` instead; open **Settings > Developer > Edit Config** to find yours. Quit and reopen the app after editing.
+
+**VS Code (GitHub Copilot agent mode)** uses `servers`, in your user `mcp.json` (Command Palette: **MCP: Open User Configuration**) or a workspace `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "sprout": {
+      "type": "stdio",
       "command": "node",
       "args": ["/absolute/path/to/Sprout/server/dist/index.js"]
     }

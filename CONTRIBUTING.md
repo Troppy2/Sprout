@@ -54,7 +54,7 @@ esbuild does not check types, so a passing build does not mean the code is corre
 These are checked in review. A pull request that breaks one will not be merged.
 
 **Security**
-- The bridge listens on `127.0.0.1` only and always requires the pairing token.
+- Nothing listens on a network port. Servers reach Chrome through a local pipe with a mutual HMAC handshake, and the native host accepts only the Sprout extension.
 - Every tool call goes through the central gate in `extension/src/policy/gate.ts`. A new tool needs an entry in `TOOL_CLASS`, or the gate refuses it.
 - The agent only acts in tabs inside the Sprout tab group.
 - Grants change only from extension pages (the approve window and the popup). Nothing reachable from a tool call or a web page may change them.
@@ -67,7 +67,7 @@ These are checked in review. A pull request that breaks one will not be merged.
 - TypeScript, strict mode.
 - One tool = one handler in `extension/src/tools/` + one schema in `server/src/schemas.ts`. Tool names follow Claude in Chrome.
 - Never use `console.log` in `server/src/`. Standard output carries the MCP protocol. Use `console.error`.
-- Server imports between local files end in `.js` (`"./bridge.js"`), because the server uses Node's ESM rules.
+- Server imports between local files end in `.js` (`"./protocol.js"`), because the server uses Node's ESM rules.
 - UI injected into pages lives in a closed shadow root and must not change the page's styles.
 - Colors come from `extension/styles/tokens.css`. No hard-coded colors in components.
 - No em dashes (U+2014) in any file. Use a comma, colon, period, or plain hyphen.
