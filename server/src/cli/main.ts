@@ -12,6 +12,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { applyEntry, detectClients, type Client, type ServerEntry } from "./clients.js";
 import { install } from "./install.js";
+import { prepareLoadStep } from "./load-step.js";
 
 const HELP = `Usage:
   npx sprout-browser setup            install Sprout and configure your MCP clients
@@ -74,10 +75,18 @@ async function setup(flags: Set<string>): Promise<void> {
     console.log(`No client config changed. Server command: ${entry.command} ${JSON.stringify(installed.server)}`);
   }
 
+  const step = prepareLoadStep({
+    platform: where.platform,
+    extension: installed.extension,
+    // A path is only given to the clipboard on stdin, never to a shell.
+    run: (command, args, input) =>
+      void execFileSync(command, args, { input, stdio: [input === undefined ? "ignore" : "pipe", "ignore", "ignore"], timeout: 5000 }),
+  });
+
   console.log(`
 Last steps (Chrome does not let a script do these):
-  1. Open chrome://extensions and turn on Developer mode
-  2. Click "Load unpacked" and choose ${installed.extension}
+  1. Open chrome://extensions${step.opened ? " (if it did not just open)" : ""} and turn on Developer mode
+  2. Click "Load unpacked" and choose ${installed.extension}${step.copied ? " (path copied to your clipboard)" : ""}
   3. Restart your MCP client`);
 }
 
