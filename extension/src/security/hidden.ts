@@ -14,7 +14,7 @@
  */
 
 import { send } from "../cdp/attach";
-import type { FieldFacts } from "./sensitive";
+import { classifyField, type FieldFacts } from "./sensitive";
 
 export type HiddenReason =
   | "display-none"
@@ -68,6 +68,12 @@ export interface PageFacts extends VisibleText {
   parentOf: Map<number, number>;
   /** True when the page had more text than MAX_TEXT_CHARS; the rest was not collected. */
   truncated?: boolean;
+  /**
+   * Every iframe, and whether a screenshot must cover it whole (4.9): Sprout
+   * cannot measure the fields of a frame from another origin, and a
+   * same-origin frame with a sensitive field is covered whole too.
+   */
+  frames?: Array<{ backendNodeId: number; cover: boolean }>;
 }
 
 /** Most characters collected per page, so a huge page cannot stall the worker. */
@@ -150,6 +156,8 @@ interface Snapshot {
       backendNodeId?: number[];
       attributes?: number[][];
       inputValue?: RareString;
+      /** iframe node index -> index of its document in `documents` (same-process frames only). */
+      contentDocumentIndex?: { index: number[]; value: number[] };
     };
     layout: { nodeIndex: number[]; styles: number[][]; bounds: number[][] };
   }>;
@@ -167,6 +175,40 @@ export async function collectPageFacts(tabId: number): Promise<PageFacts> {
   return factsFromSnapshot(snap);
 }
 
+/**
+ * An iframe is covered in screenshots unless its document is in the snapshot,
+ * has the page's own origin, and holds no sensitive field. Out-of-process
+ * (cross-origin) frames are not in the snapshot: Sprout cannot see their
+ * fields, so it covers them (decided 2026-12-09, phase 4.9).
+ */
+function frameNeedsCover(snap: Snapshot, nodeIndex: number, pageUrl: string): boolean {
+  const docs = snap.documents ?? [];
+  const rare = docs[0]?.nodes.contentDocumentIndex;
+  const at = rare?.index.indexOf(nodeIndex) ?? -1;
+  if (at < 0) return true;
+  const inner = docs[rare!.value[at]];
+  if (!inner) return true;
+  const str = (i: number | undefined) => (i === undefined || i < 0 ? "" : (snap.strings[i] ?? ""));
+  let sameOrigin = false;
+  try {
+    const url = str(inner.documentURL);
+    sameOrigin = url === "about:blank" || url === "about:srcdoc" || new URL(url).origin === new URL(pageUrl).origin;
+  } catch {
+    sameOrigin = false;
+  }
+  if (!sameOrigin) return true;
+  const n = inner.nodes;
+  for (let i = 0; i < (n.backendNodeId?.length ?? 0); i++) {
+    const tag = str(n.nodeName?.[i]).toUpperCase();
+    if (tag !== "INPUT" && tag !== "TEXTAREA") continue;
+    const flat = n.attributes?.[i] ?? [];
+    const a: Record<string, string> = {};
+    for (let k = 0; k + 1 < flat.length; k += 2) a[str(flat[k]).toLowerCase()] = str(flat[k + 1]);
+    if (classifyField({ tag: tag.toLowerCase(), inputType: a.type?.toLowerCase(), autocomplete: a.autocomplete, name: a.name, id: a.id, label: a["aria-label"] })) return true;
+  }
+  return false;
+}
+
 /** Pure half of collectPageFacts, exported for tests. */
 export function factsFromSnapshot(snap: Snapshot): PageFacts {
   const facts: PageFacts = {
@@ -178,6 +220,7 @@ export function factsFromSnapshot(snap: Snapshot): PageFacts {
     ownText: new Map(),
     passwordForms: [],
     parentOf: new Map(),
+    frames: [],
   };
   const doc = snap.documents?.[0];
   if (!doc) return facts;
@@ -250,6 +293,8 @@ export function factsFromSnapshot(snap: Snapshot): PageFacts {
       const reason = inherited ?? (own && INHERITED.has(own) ? own : null);
       reasonAt[i] = reason;
       if (reason || own) facts.hiddenNodes.add(id);
+
+      if (tag === "IFRAME" || tag === "FRAME") facts.frames!.push({ backendNodeId: id, cover: frameNeedsCover(snap, i, pageUrl) });
 
       if (FIELD_TAGS.has(tag)) {
         const a = attrsOf(i);
